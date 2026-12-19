@@ -1,0 +1,34 @@
+# Render Blueprint cho Hệ thống Badminton Connect (Backend FastAPI + PostgreSQL)
+# Dùng cho GĐ2 (Staging) & GĐ5 (Production) — cập nhật lại startCommand nếu Kha đặt entry khác app.main:app
+databases:
+  - name: badminton-connect-db
+    databaseName: badminton_connect
+    user: badminton_user
+    plan: free
+
+services:
+  - type: web
+    name: badminton-connect-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: badminton-connect-db
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: VNPAY_TMN_CODE
+        sync: false
+      - key: VNPAY_HASH_SECRET
+        sync: false
+      - key: VNPAY_RETURN_URL
+        sync: false
+

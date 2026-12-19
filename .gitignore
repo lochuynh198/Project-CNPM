@@ -8,19 +8,34 @@ desktop.ini
 .idea/
 *.swp
 
-# File chứa biến môi trường / mật khẩu (rất quan trọng)
+# File chứa biến môi trường / mật khẩu (giữ lại *.env.example)
 .env
-.env.local
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 
 # File log và file tạm
 *.log
 *.tmp
 
-# Thư mục thư viện & biên dịch phổ biến (Python, Node.js, v.v.)
+# Python / FastAPI (Backend)
 __pycache__/
-*.pyc
+*.py[cod]
 venv/
 .venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node.js / Vite (Frontend)
 node_modules/
 dist/
+dist-ssr/
 build/
+.vercel/
+.netlify/

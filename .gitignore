@@ -39,3 +39,9 @@ dist-ssr/
 build/
 .vercel/
 .netlify/
+
+# PostgreSQL backups can contain private account data
+*.backup
+*.dump
+*.pgdump
+*.sql.gz

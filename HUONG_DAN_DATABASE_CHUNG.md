@@ -1,40 +1,35 @@
-# Hướng dẫn kết nối PostgreSQL dùng chung
+# Hướng dẫn truy cập PostgreSQL dùng chung
 
-Tài liệu này dành cho thành viên cần chạy Badminton Connect trên máy cá nhân nhưng cùng sử dụng một PostgreSQL database đã được quản trị viên tạo và nạp dữ liệu.
+Thành viên chạy Backend trên máy cá nhân có thể cùng kết nối tới một PostgreSQL đã được quản trị viên tạo. Database URL không nằm trong GitHub; mỗi thành viên cần nhận URL từ quản trị viên qua kênh riêng.
 
-## Bảo mật và dữ liệu
+## 1. Lấy DATABASE_URL
 
-- Người quản trị database gửi `DATABASE_URL` cho thành viên cần chạy Backend qua kênh riêng tư. URL này chứa thông tin đăng nhập PostgreSQL.
-- Không ghi `DATABASE_URL`, mật khẩu hoặc JWT secret vào mã nguồn, GitHub, chat công khai hay biến `VITE_*`. Frontend chỉ gọi API Backend, không kết nối trực tiếp tới PostgreSQL.
-- File backup có thể chứa thông tin cá nhân và dữ liệu tài khoản. Không commit file `.backup` lên GitHub. Quản trị viên chỉ cần restore backup một lần vào database dùng chung.
-- Mọi thay đổi dữ liệu trên database này sẽ được các thành viên nhìn thấy.
+Nếu dùng Render, quản trị viên mở Render Dashboard → chọn dịch vụ PostgreSQL → **Connect**:
 
-## Chuẩn bị database dùng chung
+- **External Database URL**: dùng khi Backend chạy trên máy tính cá nhân.
+- **Internal Database URL**: dùng khi Backend chạy trên Render cùng dịch vụ database.
 
-Quản trị viên tạo PostgreSQL trên nhà cung cấp hosting và chọn một trong hai cách:
+Sao chép nguyên URL vào `backend\.env` ở bước 3. URL gồm username và password, không đăng lên GitHub, chat công khai hoặc đặt trong `frontend\.env`.
 
-1. Muốn database có các bản ghi từ máy cũ: restore backup vào một database **trống**. Không chạy migration/seed trước khi restore bản backup đầy đủ.
-2. Muốn database mới chỉ có schema và dữ liệu danh mục: từ thư mục `backend`, chạy một lần:
+## 2. Chuẩn bị database (quản trị viên làm một lần)
 
-   ```powershell
-   python -m alembic upgrade head
-   python -m scripts.seed
-   ```
+- Để có các bản ghi từ máy cũ, restore file backup vào một database trống. Không chạy migration/seed trước khi restore backup đầy đủ.
+- Nếu chỉ tạo database mới với schema và dữ liệu danh mục, từ thư mục `backend` chạy:
 
-Sau khi database đã được chuẩn bị, các thành viên khác chỉ cấu hình kết nối; không restore backup hoặc tạo lại schema.
+  ```powershell
+  python -m alembic upgrade head
+  python -m scripts.seed
+  ```
 
-## Cấu hình Backend trên máy thành viên
+Sau bước này, thành viên khác không cần restore backup hay chạy lại seed. Mọi thay đổi dữ liệu đều dùng chung.
 
-Clone nhánh dự án:
+## 3. Cấu hình Backend trên máy thành viên
+
+Clone nhánh dự án và cài Backend:
 
 ```powershell
 git clone --branch feat/backend-auth https://github.com/lochuynh198/Project-CNPM.git
 Set-Location Project-CNPM\backend
-```
-
-Tạo môi trường Python và cài thư viện:
-
-```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
@@ -42,27 +37,25 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-Trong `backend\.env`, thay `DATABASE_URL` bằng URL do quản trị viên cung cấp. Giữ các biến khác ở giá trị phù hợp với máy cá nhân; tạo `JWT_SECRET` riêng, tối thiểu 32 ký tự. Ví dụ định dạng (không dùng giá trị mẫu này làm mật khẩu thật):
+Trong `backend\.env`, thay URL mẫu bằng **External Database URL** nhận riêng từ quản trị viên. Tạo `JWT_SECRET` riêng cho máy mình (ít nhất 32 ký tự); không dùng chung secret hoặc đưa URL thật vào file mẫu:
 
 ```env
-DATABASE_URL=<URL PostgreSQL dùng chung>
-JWT_SECRET=<secret riêng, tối thiểu 32 ký tự>
+DATABASE_URL=<External Database URL nhận riêng>
+JWT_SECRET=<secret riêng tối thiểu 32 ký tự>
 JWT_EXPIRE_MINUTES=30
 CORS_ORIGINS=["http://localhost:5173"]
 ```
 
-URL PostgreSQL chỉ dùng trong Backend. Nếu chạy Backend trên Render cùng nhà cung cấp database, dùng Internal Database URL; nếu chạy Backend trên máy cá nhân, dùng External Database URL.
-
-Kiểm tra kết nối và chạy Backend:
+Kiểm tra revision database rồi chạy API:
 
 ```powershell
 python -m alembic current
 python -m uvicorn app.main:app --reload
 ```
 
-Tài liệu API ở `http://localhost:8000/docs`. Khi database đã được nạp backup đầy đủ, không chạy seed lại nếu không có yêu cầu của quản trị viên. Chỉ quản trị viên được chỉ định mới thực hiện thay đổi schema hoặc dữ liệu nền.
+API docs: `http://localhost:8000/docs`.
 
-## Chạy Frontend qua Backend
+## 4. Chạy Frontend qua Backend
 
 Mở PowerShell thứ hai tại thư mục gốc dự án:
 
@@ -79,15 +72,16 @@ VITE_API_BASE_URL=http://localhost:8000/api
 VITE_USE_MOCK=false
 ```
 
-Sau đó chạy:
+Chạy Frontend:
 
 ```powershell
 npm ci
 npm run dev
 ```
 
-Mở địa chỉ Vite hiển thị trong terminal (mặc định `http://localhost:5173`).
+Mở địa chỉ Vite hiển thị trong terminal (mặc định `http://localhost:5173`). Frontend chỉ gọi API; chỉ Backend mới được cấu hình Database URL.
 
-## Lưu ý khi kiểm thử
+## Lưu ý
 
-Không cấu hình `TEST_DATABASE_URL` trỏ tới database dùng chung và không chạy test suite trên database đó. Test có thể xóa rồi tạo lại bảng; hãy dùng database kiểm thử riêng.
+- Không chạy test suite hoặc đặt `TEST_DATABASE_URL` trỏ tới database dùng chung: test có thể xóa rồi tạo lại bảng.
+- Không commit file `.env` hoặc `.backup`. Backup có thể chứa dữ liệu cá nhân; chỉ quản trị viên được chỉ định nên restore backup.

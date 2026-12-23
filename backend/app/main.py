@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import app.models  # noqa: F401
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.modules.tai_khoan.router import router as tai_khoan_router

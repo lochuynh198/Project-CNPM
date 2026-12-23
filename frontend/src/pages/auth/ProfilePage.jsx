@@ -4,10 +4,11 @@ import { ROLE_LABELS, ROLES, SKILL_LEVELS } from '../../constants/domain';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import Badge from '../../components/ui/Badge';
+import { getApiErrorMessage, isValidPassword, isValidVietnamesePhone } from '../../utils/authValidation';
 
 /**
  * Trang Quản lý hồ sơ cá nhân & Đổi mật khẩu (`UC-03`).
- * Khắc phục điểm thiếu `TC-06` trên prototype cũ: cho phép cập nhật họ tên, SĐT, trình độ cầu lông (14 bậc)
+ * Khắc phục điểm thiếu `TC-06` trên prototype cũ: cho phép cập nhật SĐT, trình độ cầu lông (14 bậc)
  * và đổi mật khẩu bảo mật mà vẫn giữ nguyên điểm uy tín & lịch sử tài khoản.
  */
 export default function ProfilePage() {
@@ -15,9 +16,8 @@ export default function ProfilePage() {
   const { showToast } = useToast();
 
   const [infoForm, setInfoForm] = useState({
-    ho_ten: user?.ho_ten || '',
     so_dien_thoai: user?.so_dien_thoai || '',
-    id_trinh_do: user?.id_trinh_do || 4,
+    id_trinh_do: user?.id_trinh_do ?? '',
   });
   const [savingInfo, setSavingInfo] = useState(false);
 
@@ -31,21 +31,22 @@ export default function ProfilePage() {
 
   const handleSaveInfo = async (e) => {
     e.preventDefault();
-    if (infoForm.ho_ten.trim().length < 2) {
-      showToast('Dữ liệu chưa hợp lệ', 'Họ và tên cần tối thiểu 2 ký tự.', 'warning');
-      return;
-    }
-    if (infoForm.so_dien_thoai.trim() && !/^0\d{9,10}$/.test(infoForm.so_dien_thoai.trim())) {
-      showToast('Số điện thoại không hợp lệ', 'Số điện thoại cần bắt đầu bằng 0 và gồm 10–11 chữ số.', 'warning');
+    const phone = infoForm.so_dien_thoai.trim();
+    if (!isValidVietnamesePhone(phone)) {
+      showToast('Số điện thoại không hợp lệ', 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 03, 05, 07, 08 hoặc 09.', 'warning');
       return;
     }
 
     setSavingInfo(true);
     try {
-      await updateProfile(infoForm);
+      const payload = { so_dien_thoai: phone };
+      if (user?.vai_tro === ROLES.PLAYER) {
+        payload.id_trinh_do = infoForm.id_trinh_do === '' ? null : Number(infoForm.id_trinh_do);
+      }
+      await updateProfile(payload);
       showToast('Cập nhật thành công', 'Thông tin hồ sơ cá nhân đã được lưu.', 'success');
     } catch (err) {
-      showToast('Không thể cập nhật', err?.message || 'Đã xảy ra lỗi.', 'danger');
+      showToast('Không thể cập nhật', getApiErrorMessage(err, 'Đã xảy ra lỗi. Vui lòng thử lại.'), 'danger');
     } finally {
       setSavingInfo(false);
     }
@@ -59,8 +60,12 @@ export default function ProfilePage() {
       setPwError('Vui lòng nhập mật khẩu hiện tại.');
       return;
     }
-    if (pwForm.newPassword.length < 8 || !/[A-Za-z]/.test(pwForm.newPassword) || !/\d/.test(pwForm.newPassword)) {
-      setPwError('Mật khẩu mới cần tối thiểu 8 ký tự, bao gồm chữ cái và chữ số.');
+    if (!isValidPassword(pwForm.newPassword)) {
+      setPwError('Mật khẩu mới phải từ 8 đến 32 ký tự, gồm chữ hoa, chữ thường và số.');
+      return;
+    }
+    if (pwForm.newPassword === pwForm.currentPassword) {
+      setPwError('Mật khẩu mới không được trùng mật khẩu hiện tại.');
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {
@@ -73,11 +78,18 @@ export default function ProfilePage() {
       await changePassword({
         currentPassword: pwForm.currentPassword,
         newPassword: pwForm.newPassword,
+        confirmPassword: pwForm.confirmPassword,
       });
       setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       showToast('Đổi mật khẩu thành công', 'Mật khẩu mới đã có hiệu lực.', 'success');
     } catch (err) {
-      setPwError(err?.response?.data?.detail || err?.message || 'Đổi mật khẩu thất bại.');
+      const message = getApiErrorMessage(err, 'Đổi mật khẩu thất bại.');
+      setPwError(message);
+      if (err?.response?.data?.errors?.mat_khau_hien_tai || message.includes('Mật khẩu hiện tại không chính xác')) {
+        setPwForm((prev) => ({ ...prev, currentPassword: '' }));
+      } else if (err?.response?.data?.errors?.mat_khau_moi || message.includes('không được trùng mật khẩu cũ')) {
+        setPwForm((prev) => ({ ...prev, newPassword: '', confirmPassword: '' }));
+      }
     } finally {
       setSavingPw(false);
     }
@@ -96,13 +108,15 @@ export default function ProfilePage() {
           <p className="text-sm text-slate-500">{user?.email}</p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3">
-          <ShieldCheck className="h-7 w-7 text-brand-700" />
-          <div>
-            <p className="text-xs font-semibold text-brand-800">Điểm uy tín hiện tại</p>
-            <p className="text-xl font-extrabold text-brand-900">{user?.diem_uy_tin ?? 90} / 100</p>
+        {user?.vai_tro === ROLES.PLAYER ? (
+          <div className="flex items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3">
+            <ShieldCheck className="h-7 w-7 text-brand-700" />
+            <div>
+              <p className="text-xs font-semibold text-brand-800">Điểm uy tín hiện tại</p>
+              <p className="text-xl font-extrabold text-brand-900">{user?.diem_uy_tin ?? 90} / 100</p>
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -127,25 +141,15 @@ export default function ProfilePage() {
           </div>
 
           <div>
-            <label htmlFor="pf-name" className="block text-xs font-semibold text-slate-700">
-              Họ và tên <span className="text-rose-600">*</span>
-            </label>
-            <input
-              id="pf-name"
-              type="text"
-              value={infoForm.ho_ten}
-              onChange={(e) => setInfoForm((p) => ({ ...p, ho_ten: e.target.value }))}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
-            />
-          </div>
-
-          <div>
             <label htmlFor="pf-phone" className="block text-xs font-semibold text-slate-700">
-              Số điện thoại liên hệ
+              Số điện thoại liên hệ <span className="text-rose-600">*</span>
             </label>
             <input
               id="pf-phone"
               type="tel"
+              required
+              maxLength={10}
+              inputMode="numeric"
               value={infoForm.so_dien_thoai}
               onChange={(e) => setInfoForm((p) => ({ ...p, so_dien_thoai: e.target.value }))}
               placeholder="0901234567"
@@ -161,9 +165,10 @@ export default function ProfilePage() {
               <select
                 id="pf-level"
                 value={infoForm.id_trinh_do}
-                onChange={(e) => setInfoForm((p) => ({ ...p, id_trinh_do: Number(e.target.value) }))}
+                onChange={(e) => setInfoForm((p) => ({ ...p, id_trinh_do: e.target.value }))}
                 className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
               >
+                <option value="">Chưa chọn trình độ</option>
                 {SKILL_LEVELS.map((lv) => (
                   <option key={lv.id} value={lv.id}>
                     Bậc {lv.id} — {lv.name}
@@ -219,9 +224,10 @@ export default function ProfilePage() {
             <input
               id="pw-new"
               type="password"
+              maxLength={32}
               value={pwForm.newPassword}
               onChange={(e) => setPwForm((p) => ({ ...p, newPassword: e.target.value }))}
-              placeholder="Tối thiểu 8 ký tự, gồm chữ và số"
+              placeholder="8–32 ký tự (chữ hoa + chữ thường + số)"
               className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
             />
           </div>
@@ -233,6 +239,7 @@ export default function ProfilePage() {
             <input
               id="pw-cfm"
               type="password"
+              maxLength={32}
               value={pwForm.confirmPassword}
               onChange={(e) => setPwForm((p) => ({ ...p, confirmPassword: e.target.value }))}
               className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"

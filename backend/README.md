@@ -5,23 +5,45 @@
 - Mỗi module một thư mục trong `app/modules/`, gồm `router` (Controller) → `service` → `repository`.
   Thêm `models`, `schemas`; gắn router trong `app/main.py`.
 - Dùng chung trong `app/core/`: cấu hình, CSDL, lỗi, JWT, phân quyền.
-- Đã có: module `tai_khoan` (UC-01, UC-02, UC-03).
+- Schema PostgreSQL gồm **21 bảng**; ORM models nằm theo module trong `app/modules/`.
+- Đã có API module `tai_khoan` (UC-01, UC-02, UC-03).
+
+## Schema & migration
+Migration được quản lý bằng Alembic. Tạo database `badminton` và `badminton_test` trong PostgreSQL trước khi chạy.
+
+Với database mới:
+```powershell
+python -m alembic upgrade head
+python -m scripts.seed
+```
+
+Nếu database đã có hai bảng `nguoi_dung` và `trinh_do` được tạo trước khi thêm Alembic, ghi nhận baseline **một lần** rồi nâng cấp:
+```powershell
+python -m alembic stamp 0001_account_schema
+python -m alembic upgrade head
+python -m scripts.seed
+```
+
+Seed chạy lặp an toàn: nạp 14 bậc trình độ, danh mục tiện ích và Admin theo cấu hình `ADMIN_*`. Bảng `ngay_le` là dữ liệu lịch cần cập nhật theo từng năm.
 
 ## Chạy
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env        # điền DATABASE_URL, JWT_SECRET, ADMIN_*
-createdb badminton
-python -m scripts.seed --tao-bang
-uvicorn app.main:app --reload      # tài liệu API: http://localhost:8000/docs
+```powershell
+Set-Location backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+# Điền DATABASE_URL, JWT_SECRET và ADMIN_* trong .env
+python -m alembic upgrade head
+python -m scripts.seed
+python -m uvicorn app.main:app --reload  # tài liệu API: http://localhost:8000/docs
 ```
 
 ## Kiểm thử
-```bash
-createdb badminton_test     # dữ liệu trong CSDL này bị xóa mỗi lần test
-TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/badminton_test pytest
+```powershell
+# PowerShell: database badminton_test sẽ bị xóa/tạo lại bảng trong mỗi test
+$env:TEST_DATABASE_URL="postgresql+psycopg://postgres:MAT_KHAU@localhost:5432/badminton_test"
+python -m pytest -q
 ```
 
 ## API

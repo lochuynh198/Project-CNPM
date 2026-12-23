@@ -1,17 +1,16 @@
-"""Nạp 14 trình độ và tài khoản Admin (BR-04). Chạy: python -m scripts.seed
-
---tao-bang: tạo bảng nguoi_dung, trinh_do (chỉ dùng tạm, trước khi có migration chung).
-"""
+"""Nạp danh mục nền và tài khoản Admin. Schema được quản lý bằng Alembic."""
+import argparse
 import os
-import sys
 
 from dotenv import load_dotenv
 from pydantic import EmailStr, TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.database import Base, get_engine
+import app.models  # noqa: F401
+from app.core.database import get_engine
 from app.core.security import hash_password
+from app.modules.co_so.models import TienIch
 from app.modules.tai_khoan import validators as v
 from app.modules.tai_khoan.models import NguoiDung, TrinhDo, VaiTro
 
@@ -22,10 +21,28 @@ TRINH_DO = {
     2: "BWF #11–50", 1: "BWF #1–10",
 }
 
+TIEN_ICH = (
+    "Bãi đỗ xe",
+    "Wifi",
+    "Căng tin",
+    "Máy lạnh",
+    "Phòng thay đồ",
+)
+
 
 def seed_trinh_do(db: Session) -> None:
     for ma, ten in TRINH_DO.items():
         db.merge(TrinhDo(ma=ma, ten=ten))
+
+
+def seed_tien_ich(db: Session) -> None:
+    existing = set(db.scalars(select(TienIch.ten)))
+    db.add_all(TienIch(ten=ten) for ten in TIEN_ICH if ten not in existing)
+
+
+def seed_catalogs(db: Session) -> None:
+    seed_trinh_do(db)
+    seed_tien_ich(db)
 
 
 def seed_admin(db: Session) -> None:
@@ -47,12 +64,11 @@ def seed_admin(db: Session) -> None:
 
 
 def main() -> None:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     load_dotenv()
     engine = get_engine()
-    if "--tao-bang" in sys.argv:
-        Base.metadata.create_all(engine)
     with Session(engine) as db:
-        seed_trinh_do(db)
+        seed_catalogs(db)
         db.flush()
         seed_admin(db)
         db.commit()

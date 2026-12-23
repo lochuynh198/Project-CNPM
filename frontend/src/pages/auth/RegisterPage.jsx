@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Building2, User } from 'lucide-react';
-import { ROLE_HOME_PATH, ROLES, SKILL_LEVELS } from '../../constants/domain';
+import { ROLES } from '../../constants/domain';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
+import { getApiErrorMessage, isValidPassword, isValidVietnamesePhone } from '../../utils/authValidation';
 
 /**
  * Trang Đăng ký tài khoản mới (`UC-01`).
- * Cho phép chọn vai trò Người chơi (chọn trình độ ban đầu trong 14 bậc, nhận 90 điểm uy tín khởi tạo) hoặc Chủ sân.
+ * Cho phép đăng ký vai trò Người chơi hoặc Chủ sân; sau khi tạo tài khoản, người dùng đăng nhập riêng.
  */
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -21,7 +22,6 @@ export default function RegisterPage() {
     password: '',
     confirmPassword: '',
     vai_tro: ROLES.PLAYER,
-    id_trinh_do: 4,
   });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -34,50 +34,58 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    const reject = (message) => {
+      setForm((prev) => ({ ...prev, password: '', confirmPassword: '' }));
+      setError(message);
+    };
 
     const name = form.ho_ten.trim();
     const email = form.email.trim();
     const phone = form.so_dien_thoai.trim();
 
-    if (name.length < 2) {
-      setError('Vui lòng nhập họ và tên tối thiểu 2 ký tự.');
+    if (!/^[A-Za-z0-9]{1,50}$/.test(name)) {
+      reject('Tên hiển thị gồm chữ không dấu và số, không có khoảng trắng (tối đa 50 ký tự).');
       return;
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Vui lòng nhập địa chỉ email hợp lệ.');
+      reject('Vui lòng nhập địa chỉ email hợp lệ.');
       return;
     }
-    if (phone && !/^0\d{9,10}$/.test(phone)) {
-      setError('Số điện thoại cần bắt đầu bằng số 0 và gồm 10–11 chữ số.');
+    if (!email.toLowerCase().endsWith('@gmail.com')) {
+      reject('Email phải có đuôi @gmail.com.');
       return;
     }
-    if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) {
-      setError('Mật khẩu cần tối thiểu 8 ký tự, bao gồm cả chữ cái và chữ số.');
+    if (!isValidVietnamesePhone(phone)) {
+      reject('Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 03, 05, 07, 08 hoặc 09.');
+      return;
+    }
+    if (!isValidPassword(form.password)) {
+      reject('Mật khẩu phải từ 8 đến 32 ký tự, gồm chữ hoa, chữ thường và số.');
       return;
     }
     if (form.confirmPassword !== form.password) {
-      setError('Mật khẩu xác nhận chưa khớp.');
+      reject('Mật khẩu xác nhận không khớp.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const result = await register({
+      await register({
         ho_ten: name,
-        email,
+        email: email.toLowerCase(),
         so_dien_thoai: phone,
         password: form.password,
+        confirmPassword: form.confirmPassword,
         vai_tro: form.vai_tro,
-        id_trinh_do: Number(form.id_trinh_do),
       });
       showToast(
         'Đăng ký tài khoản thành công',
-        `Chào mừng ${result.user.ho_ten}! Hồ sơ của bạn đã sẵn sàng.`,
+        'Vui lòng đăng nhập bằng tài khoản vừa tạo.',
         'success'
       );
-      navigate(ROLE_HOME_PATH[result.user.vai_tro] || '/player/courts', { replace: true });
+      navigate('/login', { replace: true, state: { registeredEmail: email.toLowerCase() } });
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || 'Không thể tạo tài khoản.');
+      reject(getApiErrorMessage(err, 'Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.'));
     } finally {
       setSubmitting(false);
     }
@@ -88,9 +96,7 @@ export default function RegisterPage() {
       <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
         <p className="text-xs font-bold uppercase tracking-wider text-brand-700">Tạo tài khoản mới</p>
         <h1 className="mt-1 text-2xl font-extrabold text-slate-900">Bắt đầu cùng Badminton Connect</h1>
-        <p className="mt-1 text-xs text-slate-500">
-          Chọn vai trò Người chơi (khởi tạo 90 điểm uy tín) hoặc Chủ sân đối tác.
-        </p>
+        <p className="mt-1 text-xs text-slate-500">Chọn vai trò Người chơi hoặc Chủ sân đối tác.</p>
 
         {error ? (
           <div
@@ -150,25 +156,30 @@ export default function RegisterPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="reg-name" className="block text-xs font-semibold text-slate-700">
-                Họ và tên <span className="text-rose-600">*</span>
+                Tên hiển thị <span className="text-rose-600">*</span>
               </label>
               <input
                 id="reg-name"
                 type="text"
+                required
+                maxLength={50}
                 value={form.ho_ten}
                 onChange={(e) => updateField('ho_ten', e.target.value)}
-                placeholder="Nguyễn Minh Anh"
+                placeholder="NguyenMinhAnh"
                 className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
               />
             </div>
 
             <div>
               <label htmlFor="reg-phone" className="block text-xs font-semibold text-slate-700">
-                Số điện thoại
+                Số điện thoại <span className="text-rose-600">*</span>
               </label>
               <input
                 id="reg-phone"
                 type="tel"
+                required
+                maxLength={10}
+                inputMode="numeric"
                 value={form.so_dien_thoai}
                 onChange={(e) => updateField('so_dien_thoai', e.target.value)}
                 placeholder="0901234567"
@@ -184,32 +195,13 @@ export default function RegisterPage() {
             <input
               id="reg-email"
               type="email"
+              required
               value={form.email}
               onChange={(e) => updateField('email', e.target.value)}
-              placeholder="ban@badminton.vn"
+              placeholder="ban@gmail.com"
               className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
             />
           </div>
-
-          {form.vai_tro === ROLES.PLAYER ? (
-            <div>
-              <label htmlFor="reg-level" className="block text-xs font-semibold text-slate-700">
-                Trình độ cầu lông tự đánh giá (14 bậc)
-              </label>
-              <select
-                id="reg-level"
-                value={form.id_trinh_do}
-                onChange={(e) => updateField('id_trinh_do', e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
-              >
-                {SKILL_LEVELS.map((lv) => (
-                  <option key={lv.id} value={lv.id}>
-                    Bậc {lv.id} — {lv.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -219,9 +211,11 @@ export default function RegisterPage() {
               <input
                 id="reg-pass"
                 type="password"
+                required
+                maxLength={32}
                 value={form.password}
                 onChange={(e) => updateField('password', e.target.value)}
-                placeholder="≥ 8 ký tự (chữ + số)"
+                placeholder="8–32 ký tự (chữ hoa + chữ thường + số)"
                 className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
               />
             </div>
@@ -233,6 +227,8 @@ export default function RegisterPage() {
               <input
                 id="reg-confirm"
                 type="password"
+                required
+                maxLength={32}
                 value={form.confirmPassword}
                 onChange={(e) => updateField('confirmPassword', e.target.value)}
                 placeholder="Nhập lại mật khẩu"

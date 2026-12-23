@@ -23,7 +23,30 @@ Sao chép nguyên URL vào `backend\.env` ở bước 3. URL gồm username và 
 
 Sau bước này, thành viên khác không cần restore backup hay chạy lại seed. Mọi thay đổi dữ liệu đều dùng chung.
 
-## 3. Cấu hình Backend trên máy thành viên
+## 3. Nhận và sử dụng file backup
+
+File backup không nằm trong GitHub. Quản trị viên gửi file qua kho riêng tư có giới hạn người truy cập. Không dùng email/chat công khai. File backup có thể chứa thông tin cá nhân và dữ liệu tài khoản.
+
+### Nếu mỗi thành viên cần một database cục bộ riêng
+
+1. Cài PostgreSQL và mở pgAdmin.
+2. Tạo database trống, ví dụ `badminton_member`.
+3. Đặt backup ở đường dẫn không dấu, ví dụ `C:\dbbackup\badminton.backup`.
+4. Trong pgAdmin, nhấp phải database vừa tạo → **Restore…**; chọn file backup và định dạng **Custom**.
+5. Để **Clean before restore** tắt; bật **No owner/No privileges** nếu có; chạy Restore và chờ trạng thái thành công.
+6. Trong `backend\.env`, đặt `DATABASE_URL` trỏ tới database cục bộ:
+
+   ```env
+   DATABASE_URL=postgresql+psycopg://postgres:<mat_khau_local>@localhost:5432/badminton_member
+   ```
+
+Backup đầy đủ đã chứa schema, dữ liệu và phiên bản migration; không chạy migration/seed trước khi restore. Mỗi database cục bộ là một bản riêng, dữ liệu thay đổi sẽ không tự đồng bộ giữa các thành viên.
+
+### Nếu cả nhóm cần cùng thao tác trên một database
+
+Quản trị viên restore backup **một lần** vào database Render trống. Các thành viên không restore bản backup riêng; họ cấu hình External Database URL trong `backend\.env` theo bước 1 và cùng kết nối vào database đó.
+
+## 4. Cấu hình Backend trên máy thành viên
 
 Clone nhánh dự án và cài Backend:
 
@@ -37,7 +60,7 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-Trong `backend\.env`, thay URL mẫu bằng **External Database URL** nhận riêng từ quản trị viên. Tạo `JWT_SECRET` riêng cho máy mình (ít nhất 32 ký tự); không dùng chung secret hoặc đưa URL thật vào file mẫu:
+Trong `backend\.env`, thay URL mẫu bằng **External Database URL** nhận riêng từ quản trị viên. Thay URL mẫu bằng URL đã nhận riêng. Tạo `JWT_SECRET` riêng cho máy mình (ít nhất 32 ký tự); không dùng chung secret hoặc đưa URL thật vào file mẫu:
 
 ```env
 DATABASE_URL=<External Database URL nhận riêng>
@@ -55,7 +78,7 @@ python -m uvicorn app.main:app --reload
 
 API docs: `http://localhost:8000/docs`.
 
-## 4. Chạy Frontend qua Backend
+## 5. Chạy Frontend qua Backend
 
 Mở PowerShell thứ hai tại thư mục gốc dự án:
 

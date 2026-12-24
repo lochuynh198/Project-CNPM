@@ -13,17 +13,27 @@ services:
     rootDir: backend
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # Gói free không có preDeployCommand nên migration và seed chạy ngay trước khi mở server (chạy lặp an toàn)
+    startCommand: python -m alembic upgrade head && python -m scripts.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: DATABASE_URL
         fromDatabase:
           name: badminton-connect-db
           property: connectionString
-      - key: JWT_SECRET_KEY
+      - key: JWT_SECRET
         generateValue: true
-      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+      - key: JWT_EXPIRE_MINUTES
         value: "30"
+      # Bắt buộc là danh sách JSON, không có dấu / ở cuối. Ví dụ: ["https://ten-app.vercel.app"]
       - key: CORS_ORIGINS
+        sync: false
+      # Tài khoản Admin do scripts.seed tạo (BR-04). Đã điền ADMIN_EMAIL thì phải điền đủ:
+      # email @gmail.com, SĐT 10 số, mật khẩu 8–32 ký tự gồm chữ hoa, chữ thường và số
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_PHONE
         sync: false
       - key: VNPAY_TMN_CODE
         sync: false

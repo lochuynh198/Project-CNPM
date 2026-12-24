@@ -6,7 +6,8 @@ import {
 } from '../constants/domain';
 import { isValidPassword } from '../utils/authValidation';
 
-const MOCK_DB_KEY = 'bc_mock_auth_db_v1';
+// v2: đổi thang trình độ theo PA03 (1 = cao nhất), bỏ dữ liệu mock lưu theo thang cũ.
+const MOCK_DB_KEY = 'bc_mock_auth_db_v2';
 
 const SEED_USERS = [
   {
@@ -17,7 +18,7 @@ const SEED_USERS = [
     password: 'Password123',
     vai_tro: ROLES.PLAYER,
     diem_uy_tin: 90,
-    id_trinh_do: 4,
+    id_trinh_do: 11,
     trang_thai: 'HOAT_DONG',
   },
   {
@@ -28,7 +29,7 @@ const SEED_USERS = [
     password: 'Password123',
     vai_tro: ROLES.OWNER,
     diem_uy_tin: 95,
-    id_trinh_do: 6,
+    id_trinh_do: null,
     trang_thai: 'HOAT_DONG',
   },
   {
@@ -39,7 +40,7 @@ const SEED_USERS = [
     password: 'Password123',
     vai_tro: ROLES.ADMIN,
     diem_uy_tin: 100,
-    id_trinh_do: 9,
+    id_trinh_do: null,
     trang_thai: 'HOAT_DONG',
   },
 ];

@@ -1,6 +1,6 @@
 import { USE_MOCK_API } from '../constants/domain';
 import { mockAuthApi } from '../mocks/mockAuthDb';
-import httpClient, { setStoredToken } from './httpClient';
+import httpClient, { LOGIN_PATH, setStoredToken } from './httpClient';
 
 function mapBackendUser(user) {
   return {
@@ -15,7 +15,7 @@ function mapBackendUser(user) {
 }
 
 async function loginWithBackend({ email, password }) {
-  const { data } = await httpClient.post('/auth/dang-nhap', {
+  const { data } = await httpClient.post(LOGIN_PATH, {
     email,
     mat_khau: password,
   });

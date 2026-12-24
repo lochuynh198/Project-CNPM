@@ -2,6 +2,9 @@ import axios from 'axios';
 
 const STORAGE_TOKEN_KEY = 'bc_access_token';
 
+/** 401 từ API này nghĩa là sai email/mật khẩu, không phải hết phiên. */
+export const LOGIN_PATH = '/auth/dang-nhap';
+
 export function getStoredToken() {
   try {
     return localStorage.getItem(STORAGE_TOKEN_KEY);
@@ -46,7 +49,7 @@ httpClient.interceptors.response.use(
     if (error?.response?.data) {
       error.response.data.detail = error.response.data.detail || error.response.data.message;
     }
-    if (status === 401) {
+    if (status === 401 && error.config?.url !== LOGIN_PATH) {
       window.dispatchEvent(
         new CustomEvent('bc:unauthorized', {
           detail: error?.response?.data?.detail || 'Phiên đăng nhập 30 phút đã hết hạn. Vui lòng đăng nhập lại.',

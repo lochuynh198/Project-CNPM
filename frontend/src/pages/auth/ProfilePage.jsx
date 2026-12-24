@@ -160,7 +160,7 @@ export default function ProfilePage() {
           {user?.vai_tro === ROLES.PLAYER ? (
             <div>
               <label htmlFor="pf-level" className="block text-xs font-semibold text-slate-700">
-                Trình độ cầu lông (14 bậc chuẩn hóa)
+                Trình độ cầu lông (bậc 1 cao nhất, bậc 14 mới chơi)
               </label>
               <select
                 id="pf-level"

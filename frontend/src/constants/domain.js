@@ -21,23 +21,25 @@ export const ROLE_HOME_PATH = {
 };
 
 /**
- * 14 bậc trình độ cầu lông chuẩn hóa theo bảng `trinh_do` trong PA03
+ * 14 bậc trình độ theo bảng `trinh_do` trong PA03, khớp `backend/scripts/seed.py`.
+ * Số càng nhỏ trình độ càng cao: 1 là cao nhất, 14 là người mới chơi.
+ * Xếp từ thấp đến cao, cùng thứ tự với GET /api/trinh-do.
  */
 export const SKILL_LEVELS = [
-  { id: 1, code: 'YEU_TB_YEU', name: 'Mới tập chơi (Newbie)' },
-  { id: 2, code: 'TB_YEU', name: 'Trung bình yếu (TB-)' },
-  { id: 3, code: 'TB_YEU_CONG', name: 'Trung bình yếu cứng (TB- +)' },
-  { id: 4, code: 'TB', name: 'Trung bình (TB)' },
-  { id: 5, code: 'TB_CONG', name: 'Trung bình cứng (TB+)' },
-  { id: 6, code: 'TB_KHA', name: 'Trung bình khá (TB-Khá)' },
-  { id: 7, code: 'TB_KHA_CONG', name: 'Trung bình khá cứng (TB-Khá+)' },
-  { id: 8, code: 'KHA_YEU', name: 'Khá mềm (Khá-)' },
-  { id: 9, code: 'KHA', name: 'Khá' },
-  { id: 10, code: 'KHA_CONG', name: 'Khá cứng (Khá+)' },
-  { id: 11, code: 'KHA_GIOI', name: 'Khá giỏi' },
-  { id: 12, code: 'BAN_CHUYEN', name: 'Bán chuyên' },
-  { id: 13, code: 'CHUYEN_NGHIEP', name: 'Chuyên nghiệp' },
-  { id: 14, code: 'KIEN_TUONG', name: 'Vận động viên / Kiện tướng' },
+  { id: 14, name: 'Nhập Môn / Newbie' },
+  { id: 13, name: 'Yếu' },
+  { id: 12, name: 'Trung Bình Yếu' },
+  { id: 11, name: 'Trung Bình' },
+  { id: 10, name: 'Trung Bình Khá' },
+  { id: 9, name: 'Khá' },
+  { id: 8, name: 'Khá +' },
+  { id: 7, name: 'VĐV Trẻ / Bán chuyên' },
+  { id: 6, name: 'VĐV Tỉnh / Thành' },
+  { id: 5, name: 'VĐV Quốc Gia' },
+  { id: 4, name: 'BWF #151–300' },
+  { id: 3, name: 'BWF #51–150' },
+  { id: 2, name: 'BWF #11–50' },
+  { id: 1, name: 'BWF #1–10' },
 ];
 
 export const AUTH_LOCK_THRESHOLD = 5;

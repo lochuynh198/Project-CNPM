@@ -10,8 +10,8 @@ export default function OwnerLayout() {
   const navItems = [
     { to: '/owner/timeline', label: 'Lịch đặt sân (Timeline)', icon: CalendarRange },
     { to: '/owner/walkin', label: 'Đặt tại chỗ & VietQR', icon: QrCode, badge: '15:00' },
-    { to: '/owner/facilities', label: 'Cụm sân & Sân con', icon: Building2, badge: 'UC-17' },
-    { to: '/owner/facility-register', label: 'Đăng ký cơ sở mới', icon: PlusSquare, badge: 'UC-23' },
+    { to: '/owner/facilities', label: 'Cụm sân & Sân con', icon: Building2 },
+    { to: '/owner/facility-register', label: 'Đăng ký cơ sở mới', icon: PlusSquare },
     { to: '/owner/pricing', label: 'Cấu hình bảng giá', icon: Sliders },
     { to: '/owner/analytics', label: 'Thống kê doanh thu', icon: BarChart3 },
   ];

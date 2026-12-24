@@ -166,7 +166,7 @@ export default function AppShell({ portalTag, portalTitle, navItems = [], accent
       {/* Khối nội dung chính */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -175,12 +175,12 @@ export default function AppShell({ portalTag, portalTitle, navItems = [], accent
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="hidden items-center gap-2 sm:flex">
                 <Badge variant={accentBadgeVariant}>{portalTag}</Badge>
                 {USE_MOCK_API ? <Badge variant="warning">Chế độ Mock Độc lập</Badge> : null}
               </div>
-              <h1 className="mt-0.5 text-sm font-bold text-slate-900 sm:text-base">{portalTitle}</h1>
+              <p className="mt-0.5 truncate text-sm font-bold text-slate-900 sm:text-base">{portalTitle}</p>
             </div>
           </div>
 

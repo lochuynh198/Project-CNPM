@@ -70,7 +70,7 @@ export default function LeafletMapBox({
   return (
     <div
       ref={containerRef}
-      className={`w-full overflow-hidden rounded-xl border border-slate-200 ${heightClass}`}
+      className={`isolate w-full overflow-hidden rounded-xl border border-slate-200 ${heightClass}`}
     />
   );
 }

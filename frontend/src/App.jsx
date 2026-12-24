@@ -10,6 +10,8 @@ import LoginPage from './pages/auth/LoginPage';
 import ProfilePage from './pages/auth/ProfilePage';
 import RegisterPage from './pages/auth/RegisterPage';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage';
+import FacilitiesPage from './pages/owner/FacilitiesPage';
+import FacilityRegisterPage from './pages/owner/FacilityRegisterPage';
 import { GuestOnlyRoute, ProtectedRoute } from './routes/ProtectedRoute';
 
 function RootRedirect() {
@@ -196,31 +198,8 @@ export default function App() {
                     />
                   }
                 />
-                <Route
-                  path="facilities"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-17"
-                      stage="GĐ2"
-                      backendOwner="Khoa"
-                      title="Quản lý thông tin cụm sân & Sơ đồ sân con"
-                      description="Cập nhật tiện ích, ảnh cụm sân, giờ mở cửa (05:00 – 22:00) và danh sách sân con Tiêu chuẩn / VIP (bổ sung màn hình thiếu ở TC-23)."
-                    />
-                  }
-                />
-                <Route
-                  path="facility-register"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-23"
-                      stage="GĐ2"
-                      backendOwner="Khoa"
-                      title="Đăng ký cơ sở sân cầu lông mới"
-                      description="Nộp hồ sơ mở sân gồm Giấy phép kinh doanh, ảnh thực tế mặt thảm sân và chấm chọn tọa độ GPS trên bản đồ Leaflet gửi Admin duyệt."
-                      showMapPreview
-                    />
-                  }
-                />
+                <Route path="facilities" element={<FacilitiesPage />} />
+                <Route path="facility-register" element={<FacilityRegisterPage />} />
                 <Route
                   path="pricing"
                   element={

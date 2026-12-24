@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Identity, String, Text
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Identity, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -22,3 +22,6 @@ class ThongBao(Base):
     tieu_de: Mapped[str] = mapped_column(String(200), nullable=False)
     noi_dung: Mapped[str] = mapped_column(Text, nullable=False)
     thoi_diem_doc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

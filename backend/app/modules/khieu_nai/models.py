@@ -2,7 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger, CheckConstraint, DateTime, Enum, ForeignKey, Identity, Index,
-    Integer, String, Text,
+    Integer, String, Text, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,6 +36,9 @@ class KhieuNai(Base):
     phan_hoi: Mapped[str | None] = mapped_column(Text)
     thoi_diem_xu_ly: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     han_khang_nghi: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class AnhKhieuNai(Base):
@@ -44,6 +47,9 @@ class AnhKhieuNai(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     id_khieu_nai: Mapped[int] = mapped_column(ForeignKey("khieu_nai.id"), nullable=False)
     duong_dan: Mapped[str] = mapped_column(String(300), nullable=False)
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class LichSuKhoaTaiKhoan(Base):
@@ -65,3 +71,6 @@ class LichSuKhoaTaiKhoan(Base):
     )
     ly_do: Mapped[str] = mapped_column(String(500), nullable=False)
     khoa_den: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

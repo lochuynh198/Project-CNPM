@@ -43,6 +43,9 @@ class Keo(Base):
     da_gui_xac_nhan: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class ThanhVienKeo(Base):
@@ -67,6 +70,9 @@ class ThanhVienKeo(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
     thoi_diem_rut: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class DanhGia(Base):
@@ -99,3 +105,6 @@ class DanhGia(Base):
     diem_thai_do: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     diem_trinh_do: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     nhan_xet: Mapped[str | None] = mapped_column(String(500))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

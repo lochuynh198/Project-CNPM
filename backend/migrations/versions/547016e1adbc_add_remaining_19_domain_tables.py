@@ -361,3 +361,30 @@ def downgrade() -> None:
     op.drop_table('tien_ich')
     op.drop_table('ngay_le')
     # ### end Alembic commands ###
+
+    for enum_name in (
+        'trang_thai_co_so_san',
+        'loai_lich_su_khoa_tai_khoan',
+        'loai_thong_bao',
+        'loai_doi_tuong_thong_bao',
+        'loai_san',
+        'loai_ngay',
+        'trang_thai_san_con',
+        'loai_dat_san',
+        'trang_thai_dat_san',
+        'tac_nhan_huy_dat_san',
+        'diem_danh',
+        'loai_giao_dich',
+        'phuong_thuc_thanh_toan',
+        'trang_thai_giao_dich',
+        'trang_thai_keo',
+        'tac_nhan_huy_keo',
+        'loai_khieu_nai',
+        'trang_thai_khieu_nai',
+        'ly_do_hoan_tien',
+        'kenh_hoan_tien',
+        'trang_thai_hoan_tien',
+        'ly_do_uy_tin',
+        'trang_thai_thanh_vien_keo',
+    ):
+        op.execute(f'DROP TYPE IF EXISTS "{enum_name}"')

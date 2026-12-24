@@ -80,6 +80,9 @@ class DatSan(Base):
     thoi_diem_huy: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     diem_danh: Mapped[DiemDanh | None] = mapped_column(Enum(DiemDanh, name="diem_danh"))
     thoi_diem_diem_danh: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class KhungGioDat(Base):
@@ -113,6 +116,9 @@ class KhungGioDat(Base):
     gio_bat_dau: Mapped[time] = mapped_column(Time, nullable=False)
     don_gia: Mapped[int] = mapped_column(Integer, nullable=False)
     dang_giu: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class GiaoDich(Base):
@@ -138,6 +144,28 @@ class GiaoDich(Base):
             postgresql_where=text("ma_vnpay IS NOT NULL"),
         ),
         Index("ix_giao_dich_dat_san", "id_dat_san"),
+        Index(
+            "uq_giao_dich_dat_san_coc_thanh_cong",
+            "id_dat_san",
+            unique=True,
+            postgresql_where=text("loai = 'COC' AND trang_thai = 'THANH_CONG'"),
+        ),
+        Index(
+            "uq_giao_dich_dat_san_thu_con_lai_thanh_cong",
+            "id_dat_san",
+            unique=True,
+            postgresql_where=text(
+                "loai = 'THU_CON_LAI' AND trang_thai = 'THANH_CONG'"
+            ),
+        ),
+        Index(
+            "uq_giao_dich_dat_san_thanh_toan_du_thanh_cong",
+            "id_dat_san",
+            unique=True,
+            postgresql_where=text(
+                "loai = 'THANH_TOAN_DU' AND trang_thai = 'THANH_CONG'"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -155,6 +183,9 @@ class GiaoDich(Base):
         Enum(TrangThaiGiaoDich, name="trang_thai_giao_dich"), nullable=False
     )
     thoi_diem_thanh_toan: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class HoanTien(Base):
@@ -207,3 +238,6 @@ class HoanTien(Base):
     ma_hoan_vnpay: Mapped[str | None] = mapped_column(String(40))
     duong_dan_bien_lai: Mapped[str | None] = mapped_column(String(300))
     thoi_diem_hoan: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

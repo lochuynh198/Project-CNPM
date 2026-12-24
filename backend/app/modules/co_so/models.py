@@ -17,6 +17,7 @@ co_so_tien_ich = Table(
     Base.metadata,
     Column("id_co_so", BigInteger, ForeignKey("co_so_san.id"), primary_key=True),
     Column("id_tien_ich", SmallInteger, ForeignKey("tien_ich.id"), primary_key=True),
+    Column("ngay_tao", DateTime(timezone=True), nullable=False, server_default=text("now()")),
 )
 
 
@@ -52,6 +53,9 @@ class CoSoSan(Base):
     )
     ly_do_tu_choi: Mapped[str | None] = mapped_column(String(500))
     ngay_duyet: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class TienIch(Base):
@@ -59,6 +63,9 @@ class TienIch(Base):
 
     id: Mapped[int] = mapped_column(SmallInteger, Identity(), primary_key=True)
     ten: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class AnhCoSo(Base):
@@ -68,6 +75,9 @@ class AnhCoSo(Base):
     id_co_so: Mapped[int] = mapped_column(ForeignKey("co_so_san.id"), nullable=False)
     duong_dan: Mapped[str] = mapped_column(String(300), nullable=False)
     thu_tu: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class SanCon(Base):
@@ -85,6 +95,9 @@ class SanCon(Base):
         Enum(TrangThaiSanCon, name="trang_thai_san_con"),
         nullable=False,
         server_default=TrangThaiSanCon.HOAT_DONG.value,
+    )
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
 
 
@@ -140,6 +153,9 @@ class BangGia(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
     hieu_luc_den: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
 
 
 class NgayLe(Base):
@@ -147,3 +163,6 @@ class NgayLe(Base):
 
     ngay: Mapped[date] = mapped_column(Date, primary_key=True)
     ten: Mapped[str] = mapped_column(String(100), nullable=False)
+    ngay_tao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

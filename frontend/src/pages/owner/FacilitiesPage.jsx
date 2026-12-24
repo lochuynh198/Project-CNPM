@@ -7,7 +7,7 @@ import FileUploader from '../../components/ui/FileUploader';
 import FormField from '../../components/ui/FormField';
 import MockDataNotice from '../../components/ui/MockDataNotice';
 import Modal from '../../components/ui/Modal';
-import { COURT_STATUS, COURT_TYPES, FACILITY_STATUS, MAX_UPLOAD_MB, PHOTO_TYPES } from '../../constants/facility';
+import { COURT_STATUS, COURT_TYPES, FACILITY_STATUS, MAX_UPLOAD_MB, PHOTO_TYPES, REVIEW_DAYS } from '../../constants/facility';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { FACILITY_IS_MOCK, facilityService } from '../../services/facilityService';
@@ -302,13 +302,16 @@ export default function FacilitiesPage() {
             <div className={`${cardClass} text-sm text-slate-700`}>
               <p>
                 {selected.trang_thai === 'CHO_DUYET'
-                  ? 'Hồ sơ đang chờ Quản trị viên duyệt. Bạn chỉnh sửa được thông tin và sân con sau khi hồ sơ được duyệt.'
+                  ? `Hồ sơ đang chờ Quản trị viên duyệt, dự kiến trong ${REVIEW_DAYS} ngày. Bạn chỉnh sửa được thông tin và sân con sau khi hồ sơ được duyệt.`
                   : 'Cơ sở này hiện không hoạt động nên chưa chỉnh sửa được.'}
               </p>
               {selected.ly_do_tu_choi ? (
                 <p className="mt-2">
                   <strong>Lý do:</strong> {selected.ly_do_tu_choi}
                 </p>
+              ) : null}
+              {selected.trang_thai === 'TU_CHOI' ? (
+                <p className="mt-2">Muốn nộp lại, bạn hãy đăng ký một hồ sơ mới.</p>
               ) : null}
             </div>
           )}

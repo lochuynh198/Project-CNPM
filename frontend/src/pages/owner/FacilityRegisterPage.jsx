@@ -6,7 +6,7 @@ import FileUploader from '../../components/ui/FileUploader';
 import FormField from '../../components/ui/FormField';
 import LeafletMapBox from '../../components/ui/LeafletMapBox';
 import MockDataNotice from '../../components/ui/MockDataNotice';
-import { LICENSE_TYPES, MAX_UPLOAD_MB, PHOTO_TYPES } from '../../constants/facility';
+import { LICENSE_TYPES, MAX_UPLOAD_MB, PHOTO_TYPES, REVIEW_DAYS } from '../../constants/facility';
 import { useAuth } from '../../contexts/AuthContext';
 import { FACILITY_IS_MOCK, facilityService } from '../../services/facilityService';
 import { getApiErrorMessage } from '../../utils/authValidation';
@@ -72,7 +72,7 @@ export default function FacilityRegisterPage() {
     }
     setSubmitting(true);
     try {
-      setCreated(await facilityService.register(user.id, form));
+      setCreated(await facilityService.register(user, form));
       window.scrollTo(0, 0);
     } catch (err) {
       setSubmitError(getApiErrorMessage(err, 'Không thể lưu hồ sơ do lỗi hệ thống, vui lòng thử lại sau.'));
@@ -91,7 +91,7 @@ export default function FacilityRegisterPage() {
         </p>
         <p className="mt-1 text-2xl font-extrabold text-brand-700">CS-{String(created.id).padStart(6, '0')}</p>
         <p className="mt-3 text-sm text-slate-600">
-          Hồ sơ đang chờ Quản trị viên duyệt. Bạn theo dõi kết quả ở trang Cụm sân &amp; Sân con. Sau khi được duyệt, bạn có thể
+          Hồ sơ đang chờ Quản trị viên duyệt, dự kiến trong {REVIEW_DAYS} ngày. Bạn theo dõi kết quả ở trang Cụm sân &amp; Sân con. Sau khi được duyệt, bạn có thể
           chỉnh sửa thông tin và sân con.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2.5">

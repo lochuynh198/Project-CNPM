@@ -86,9 +86,16 @@ class KeoService:
             raise AppError(
                 400, "DON_CHUA_COC", "Chỉ có thể tạo kèo từ đơn đặt sân đã đặt cọc."
             )
-        if dat_san.bat_dau <= security.now_utc():
+        now = security.now_utc()
+        if dat_san.bat_dau <= now:
             raise AppError(
                 400, "QUA_GIO_BAT_DAU", "Không thể tạo kèo cho lượt đặt sân đã qua giờ bắt đầu."
+            )
+        if not uy_tin_rules.du_thoi_gian_tao_keo(dat_san.bat_dau, now):
+            raise AppError(
+                400,
+                "QUA_SAT_GIO_TAO_KEO",
+                f"Chỉ có thể tạo kèo trước giờ chơi ít nhất {uy_tin_rules.MOC_GIO_TAO_KEO} giờ.",
             )
         if self.repo.tim_theo_dat_san(data.id_dat_san) is not None:
             raise AppError(409, "DA_CO_KEO", "Đơn đặt sân này đã được tạo kèo trước đó.")

@@ -9,7 +9,7 @@ from app.core.domain_enums import (
 from app.core.errors import AppError
 from app.modules.dat_san.models import DatSan
 from app.modules.keo.models import DanhGia, Keo, ThanhVienKeo
-from app.modules.tai_khoan.models import NguoiDung
+from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan
 from app.modules.uy_tin import rules
 from app.modules.uy_tin.models import LichSuUyTin
 from app.modules.uy_tin.repository import UyTinRepository
@@ -49,6 +49,9 @@ class UyTinService:
 
         diem_moi = rules.tinh_diem_uy_tin_moi(nguoi_dung.diem_uy_tin, thay_doi)
         nguoi_dung.diem_uy_tin = diem_moi
+        if rules.can_khoa_tai_khoan(diem_moi):
+            nguoi_dung.trang_thai = TrangThaiTaiKhoan.KHOA_VINH_VIEN
+            nguoi_dung.khoa_den = None
         record = LichSuUyTin(
             id_nguoi_dung=nguoi_dung.id,
             thay_doi=thay_doi,

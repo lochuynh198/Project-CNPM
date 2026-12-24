@@ -79,13 +79,24 @@ def test_keo_tao_tham_gia_rut_sat_gio(client, db):
     p1 = _make_user(db, name="Player1", email="p1@gmail.com", phone="0902222222", role=VaiTro.NGUOI_CHOI, rep=90)
     p2 = _make_user(db, name="Player2", email="p2@gmail.com", phone="0903333333", role=VaiTro.NGUOI_CHOI, rep=80)
     p_low = _make_user(db, name="PlayerLow", email="plow@gmail.com", phone="0904444444", role=VaiTro.NGUOI_CHOI, rep=55)
-    ds = _make_booking(db, owner, p1, offset_hours=5)  # dưới 8 tiếng để test rút sát giờ
+    ds_sat = _make_booking(db, owner, p1, offset_hours=12)  # < 24h phải bị chặn
+    ds = _make_booking(db, owner, p1, offset_hours=30)      # >= 24h hợp lệ
 
     h1 = _auth(client, p1.email)
     h2 = _auth(client, p2.email)
     h_low = _auth(client, p_low.email)
 
-    # UC-12: Tạo kèo thành công (2 người)
+    # UC-12: Tạo kèo dưới 24 giờ trước giờ chơi bị chặn 400
+    assert (
+        client.post(
+            "/api/keo",
+            headers=h1,
+            json={"id_dat_san": ds_sat.id, "ma_trinh_do": 8, "tong_so_nguoi": 2},
+        ).status_code
+        == 400
+    )
+
+    # UC-12: Tạo kèo thành công (2 người, >= 24 giờ trước giờ chơi)
     r = client.post(
         "/api/keo",
         headers=h1,
@@ -105,6 +116,12 @@ def test_keo_tao_tham_gia_rut_sat_gio(client, db):
 
     # UC-14: Chủ kèo không được tự rút bằng luồng thành viên
     assert client.post(f"/api/keo/{keo_id}/rut", headers=h1).status_code == 400
+
+    # Đẩy mốc bat_dau xuống còn 5 giờ để test rút sát giờ (< 8h)
+    db_ds = db.get(DatSan, ds.id)
+    db_ds.bat_dau = now_utc() + timedelta(hours=5)
+    db_ds.ket_thuc = db_ds.bat_dau + timedelta(hours=2)
+    db.commit()
 
     # UC-14: Player 2 rút sát giờ (< 8h) -> trừ 5 điểm uy tín, kèo mở lại DANG_TUYEN
     r_leave = client.post(f"/api/keo/{keo_id}/rut", headers=h2)

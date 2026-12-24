@@ -41,6 +41,23 @@ def test_du_dieu_kien_ghep_keo(diem, hop_le):
     assert rules.du_dieu_kien_ghep_keo(diem) is hop_le
 
 
+def test_can_khoa_tai_khoan_khi_ve_0():
+    assert rules.can_khoa_tai_khoan(0) is True
+    assert rules.can_khoa_tai_khoan(1) is False
+    assert rules.can_khoa_tai_khoan(60) is False
+
+
+def test_du_thoi_gian_tao_keo_24_gio():
+    bat_dau = datetime(2026, 12, 26, 18, 0, tzinfo=timezone.utc)
+    assert rules.du_thoi_gian_tao_keo(bat_dau, bat_dau - timedelta(hours=24)) is True
+    assert rules.du_thoi_gian_tao_keo(bat_dau, bat_dau - timedelta(hours=24, seconds=1)) is True
+    assert rules.du_thoi_gian_tao_keo(bat_dau, bat_dau - timedelta(hours=23, minutes=59, seconds=59)) is False
+
+
+def test_delta_hoan_thanh_tran():
+    assert rules.DELTA_MAC_DINH[LyDoUyTin.HOAN_THANH_TRAN] == 2
+
+
 def test_la_rut_sat_gio_moc_8_tieng():
     bat_dau = datetime(2026, 12, 25, 18, 0, tzinfo=timezone.utc)
     # Đúng 8 tiếng trước -> KHÔNG sát giờ
@@ -63,8 +80,8 @@ def test_tinh_delta_danh_gia():
     assert rules.tinh_delta_danh_gia(5, 4, 4) == (LyDoUyTin.DANH_GIA_TOT, 2)
     assert rules.tinh_delta_danh_gia(4, 4, 4) == (LyDoUyTin.DANH_GIA_TOT, 2)
     assert rules.tinh_delta_danh_gia(3, 3, 4) is None
-    assert rules.tinh_delta_danh_gia(2, 2, 2) == (LyDoUyTin.DANH_GIA_THAP, -3)
-    assert rules.tinh_delta_danh_gia(1, 2, 1) == (LyDoUyTin.DANH_GIA_THAP, -3)
+    assert rules.tinh_delta_danh_gia(2, 2, 2) == (LyDoUyTin.DANH_GIA_THAP, -2)
+    assert rules.tinh_delta_danh_gia(1, 2, 1) == (LyDoUyTin.DANH_GIA_THAP, -2)
     with pytest.raises(ValueError):
         rules.tinh_delta_danh_gia(0, 3, 3)
 

@@ -93,5 +93,5 @@
 | GĐ4 | `UC-09`, `UC-10` | Lịch sử & Hủy đặt sân (Người chơi) | Bảo | `TC-MATCH-01` → `TC-MATCH-03` |
 | GĐ4 | `UC-12`, `UC-13`, `UC-14` | Tạo, Tham gia, Rút kèo | Bảo | `TC-MATCH-04` → `TC-MATCH-07` |
 | GĐ4 | `UC-15`, `UC-16`, `UC-28` | Đánh giá, Điểm uy tín, Khiếu nại | Bảo | `TC-MATCH-08` → `TC-MATCH-10` |
-| GĐ4 | `UC-20`, `UC-22`, Jobs, WS | Đặt tại chỗ, Chủ sân hủy, Realtime | Kha | `TC-MATCH-11` → `TC-MATCH-12` |
+| GĐ4 | `UC-19`, `UC-20`, `UC-22`, Jobs, WS | Quản lý lịch đặt sân (thu 50% tại quầy, điểm danh), đặt tại chỗ, chủ sân hủy, Realtime | Kha | `TC-MATCH-11` → `TC-MATCH-13` |
 | GĐ5 | `UC-24`, E2E, Deploy, Responsive | Thống kê doanh thu & Hệ thống | Khoa, Lộc, Bảo | `TC-SYS-01` → `TC-SYS-05` |

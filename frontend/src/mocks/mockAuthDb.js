@@ -4,6 +4,7 @@ import {
   DEFAULT_JWT_EXPIRE_MINUTES,
   ROLES,
 } from '../constants/domain';
+import { isValidPassword } from '../utils/authValidation';
 
 const MOCK_DB_KEY = 'bc_mock_auth_db_v1';
 
@@ -212,12 +213,26 @@ export const mockAuthApi = {
     };
   },
 
-  async register({ ho_ten, email, so_dien_thoai, password, vai_tro, id_trinh_do }) {
+  async register({ ho_ten, email, so_dien_thoai, password, confirmPassword, vai_tro }) {
     await delay();
     const db = loadDb();
     const normalizedEmail = String(email || '').trim().toLowerCase();
-    if (db.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
-      const err = new Error('Email này đã được đăng ký trong hệ thống. Vui lòng dùng email khác.');
+    const name = String(ho_ten || '').trim();
+    const phone = String(so_dien_thoai || '').trim();
+    if (!isValidPassword(String(password || ''))) {
+      throw new Error('Mật khẩu phải từ 8 đến 32 ký tự, gồm chữ hoa, chữ thường và số.');
+    }
+    if (password !== confirmPassword) {
+      throw new Error('Mật khẩu xác nhận không khớp.');
+    }
+    const duplicates = [
+      [db.users.some((user) => user.ho_ten === name), 'Tên đăng nhập đã tồn tại. Vui lòng dùng tên đăng nhập khác.'],
+      [db.users.some((user) => user.email.toLowerCase() === normalizedEmail), 'Email này đã được đăng ký tài khoản. Vui lòng dùng email khác hoặc đăng nhập.'],
+      [db.users.some((user) => user.so_dien_thoai === phone), 'Số điện thoại này đã được đăng ký tài khoản. Vui lòng dùng số khác hoặc đăng nhập.'],
+    ];
+    const duplicate = duplicates.find(([exists]) => exists);
+    if (duplicate) {
+      const err = new Error(duplicate[1]);
       err.status = 409;
       throw err;
     }
@@ -225,25 +240,20 @@ export const mockAuthApi = {
     const role = vai_tro === ROLES.OWNER ? ROLES.OWNER : ROLES.PLAYER;
     const newUser = {
       id: Date.now(),
-      ho_ten: String(ho_ten || '').trim(),
+      ho_ten: name,
       email: normalizedEmail,
-      so_dien_thoai: String(so_dien_thoai || '').trim(),
+      so_dien_thoai: phone,
       password: String(password || ''),
       vai_tro: role,
       // Theo BR-01 PA02/PA03: Người chơi mới khởi tạo 90 điểm uy tín
       diem_uy_tin: 90,
-      id_trinh_do: Number(id_trinh_do) || 4,
+      id_trinh_do: null,
       trang_thai: 'HOAT_DONG',
     };
 
     db.users.push(newUser);
     saveDb(db);
-
-    const tokenBundle = buildMockJwt(newUser);
-    return {
-      ...tokenBundle,
-      user: sanitizeUser(newUser),
-    };
+    return { message: 'Đăng ký tài khoản thành công' };
   },
 
   async updateProfile(userId, { ho_ten, so_dien_thoai, id_trinh_do }) {
@@ -255,11 +265,22 @@ export const mockAuthApi = {
       err.status = 404;
       throw err;
     }
+    const phone = String(so_dien_thoai ?? db.users[idx].so_dien_thoai).trim();
+    if (db.users.some((user) => user.id !== userId && user.so_dien_thoai === phone)) {
+      const err = new Error('Số điện thoại này đã được đăng ký tài khoản. Vui lòng dùng số khác hoặc đăng nhập.');
+      err.status = 409;
+      throw err;
+    }
     db.users[idx] = {
       ...db.users[idx],
       ho_ten: String(ho_ten || db.users[idx].ho_ten).trim(),
-      so_dien_thoai: String(so_dien_thoai ?? db.users[idx].so_dien_thoai).trim(),
-      id_trinh_do: Number(id_trinh_do) || db.users[idx].id_trinh_do,
+      so_dien_thoai: phone,
+      id_trinh_do:
+        id_trinh_do === undefined
+          ? db.users[idx].id_trinh_do
+          : id_trinh_do === null
+            ? null
+            : Number(id_trinh_do),
     };
     saveDb(db);
     return sanitizeUser(db.users[idx]);
@@ -276,6 +297,14 @@ export const mockAuthApi = {
       const err = new Error('Mật khẩu hiện tại không chính xác.');
       err.status = 400;
       throw err;
+    }
+    if (db.users[idx].password === String(newPassword || '')) {
+      const err = new Error('Mật khẩu mới không được trùng mật khẩu cũ.');
+      err.status = 400;
+      throw err;
+    }
+    if (!isValidPassword(String(newPassword || ''))) {
+      throw new Error('Mật khẩu phải từ 8 đến 32 ký tự, gồm chữ hoa, chữ thường và số.');
     }
     db.users[idx].password = String(newPassword || '');
     saveDb(db);

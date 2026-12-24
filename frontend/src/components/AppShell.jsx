@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, LogOut, Menu, UserCircle, X } from 'lucide-react';
-import { ROLE_LABELS, USE_MOCK_API } from '../constants/domain';
+import { ROLE_LABELS, ROLES, USE_MOCK_API } from '../constants/domain';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { mockAuthApi } from '../mocks/mockAuthDb';
@@ -24,6 +24,7 @@ export default function AppShell({ portalTag, portalTitle, navItems = [], accent
   );
 
   const unreadCount = notifications.filter((n) => !n.da_doc).length;
+  const canManageProfile = user?.vai_tro === ROLES.PLAYER || user?.vai_tro === ROLES.OWNER;
 
   const handleOpenNotif = () => {
     if (user) {
@@ -120,25 +121,27 @@ export default function AppShell({ portalTag, portalTitle, navItems = [], accent
             );
           })}
 
-          <div className="pt-3">
-            <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Tài khoản cá nhân
-            </p>
-            <NavLink
-              to="/profile"
-              onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand-50 font-semibold text-brand-800'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              <UserCircle className="h-4 w-4 shrink-0" />
-              <span>Hồ sơ &amp; Đổi mật khẩu</span>
-            </NavLink>
-          </div>
+          {canManageProfile ? (
+            <div className="pt-3">
+              <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Tài khoản cá nhân
+              </p>
+              <NavLink
+                to="/profile"
+                onClick={() => setMobileMenuOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-brand-50 font-semibold text-brand-800'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`
+                }
+              >
+                <UserCircle className="h-4 w-4 shrink-0" />
+                <span>Hồ sơ &amp; Đổi mật khẩu</span>
+              </NavLink>
+            </div>
+          ) : null}
         </nav>
 
         <div className="border-t border-slate-200 p-4">
@@ -149,7 +152,8 @@ export default function AppShell({ portalTag, portalTitle, navItems = [], accent
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-slate-900">{user?.ho_ten}</p>
               <p className="truncate text-xs text-slate-500">
-                {ROLE_LABELS[user?.vai_tro] || user?.vai_tro} · Uy tín {user?.diem_uy_tin ?? 90}đ
+                {ROLE_LABELS[user?.vai_tro] || user?.vai_tro}
+                {user?.vai_tro === ROLES.PLAYER ? ` · Uy tín ${user?.diem_uy_tin ?? 90}đ` : ''}
               </p>
             </div>
           </div>
@@ -195,13 +199,15 @@ export default function AppShell({ portalTag, portalTitle, navItems = [], accent
               ) : null}
             </button>
 
-            <NavLink
-              to="/profile"
-              className="hidden items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:inline-flex"
-            >
-              <UserCircle className="h-4 w-4 text-brand-700" />
-              <span>{user?.ho_ten}</span>
-            </NavLink>
+            {canManageProfile ? (
+              <NavLink
+                to="/profile"
+                className="hidden items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:inline-flex"
+              >
+                <UserCircle className="h-4 w-4 text-brand-700" />
+                <span>{user?.ho_ten}</span>
+              </NavLink>
+            ) : null}
 
             <button
               type="button"

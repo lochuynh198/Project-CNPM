@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Lock, Mail, Sparkles } from 'lucide-react';
 import { ROLE_HOME_PATH, USE_MOCK_API } from '../../constants/domain';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import CountdownTimer from '../../components/ui/CountdownTimer';
+import { getApiErrorMessage } from '../../utils/authValidation';
 
 const DEMO_ACCOUNTS = [
   { label: 'Người chơi', email: 'player@badminton.vn', password: 'Password123' },
@@ -20,9 +21,10 @@ const DEMO_ACCOUNTS = [
 export default function LoginPage() {
   const { login } = useAuth();
   const { showToast } = useToast();
+  const location = useLocation();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => location.state?.registeredEmail || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [lockUntil, setLockUntil] = useState(null);
@@ -51,7 +53,7 @@ export default function LoginPage() {
       showToast('Đăng nhập thành công', `Chào mừng ${result.user.ho_ten}!`, 'success');
       navigate(ROLE_HOME_PATH[result.user.vai_tro] || '/player/courts', { replace: true });
     } catch (err) {
-      const msg = err?.response?.data?.detail || err?.message || 'Đăng nhập thất bại.';
+      const msg = getApiErrorMessage(err, 'Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.');
       setError(msg);
       if (err?.lockUntil) {
         setLockUntil(err.lockUntil);

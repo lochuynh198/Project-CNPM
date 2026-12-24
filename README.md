@@ -31,3 +31,7 @@ npm run dev
 ```
 
 Mở trình duyệt tại `http://localhost:5173`. Khi `VITE_USE_MOCK=true`, giao diện hoạt động độc lập với bộ dữ liệu mẫu để phát triển song song trước khi kết nối API Backend thật.
+
+## Kết nối PostgreSQL dùng chung
+
+Hướng dẫn cấu hình Backend/Frontend và kết nối database cho các thành viên nằm tại [HUONG_DAN_DATABASE_CHUNG.md](HUONG_DAN_DATABASE_CHUNG.md). Không commit connection string hoặc file backup PostgreSQL lên GitHub.

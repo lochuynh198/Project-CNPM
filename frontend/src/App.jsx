@@ -26,7 +26,6 @@ function RootRedirect() {
 function RoleScopedProfileRoute() {
   const { user } = useAuth();
   if (user?.vai_tro === ROLES.OWNER) return <OwnerLayout />;
-  if (user?.vai_tro === ROLES.ADMIN) return <AdminLayout />;
   return <PlayerLayout />;
 }
 
@@ -46,7 +45,7 @@ export default function App() {
 
             {/* Hồ sơ cá nhân & đổi mật khẩu dùng chung cho cả 3 vai trò (UC-03) */}
             <Route
-              element={<ProtectedRoute allowedRoles={[ROLES.PLAYER, ROLES.OWNER, ROLES.ADMIN]} />}
+              element={<ProtectedRoute allowedRoles={[ROLES.PLAYER, ROLES.OWNER]} />}
             >
               <Route element={<RoleScopedProfileRoute />}>
                 <Route path="/profile" element={<ProfilePage />} />

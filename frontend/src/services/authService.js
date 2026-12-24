@@ -1,6 +1,32 @@
 import { USE_MOCK_API } from '../constants/domain';
 import { mockAuthApi } from '../mocks/mockAuthDb';
-import httpClient from './httpClient';
+import httpClient, { setStoredToken } from './httpClient';
+
+function mapBackendUser(user) {
+  return {
+    id: user.id,
+    ho_ten: user.ten_hien_thi,
+    email: user.email,
+    so_dien_thoai: user.so_dien_thoai,
+    vai_tro: user.vai_tro,
+    diem_uy_tin: user.diem_uy_tin,
+    id_trinh_do: user.trinh_do?.ma ?? null,
+  };
+}
+
+async function loginWithBackend({ email, password }) {
+  const { data } = await httpClient.post('/auth/dang-nhap', {
+    email,
+    mat_khau: password,
+  });
+  setStoredToken(data.access_token);
+  const profile = await httpClient.get('/ho-so');
+  return {
+    ...data,
+    expires_at: Date.now() + data.expires_in * 1000,
+    user: mapBackendUser(profile.data),
+  };
+}
 
 /**
  * Tầng dịch vụ Tài khoản & Phân quyền (UC-01, UC-02, UC-03).
@@ -12,31 +38,45 @@ export const authService = {
     if (USE_MOCK_API) {
       return mockAuthApi.login(credentials);
     }
-    const { data } = await httpClient.post('/auth/login', credentials);
-    return data;
+    return loginWithBackend(credentials);
   },
 
   async register(payload) {
     if (USE_MOCK_API) {
       return mockAuthApi.register(payload);
     }
-    const { data } = await httpClient.post('/auth/register', payload);
+    const { data } = await httpClient.post('/auth/dang-ky', {
+      ten_hien_thi: payload.ho_ten,
+      email: payload.email,
+      so_dien_thoai: payload.so_dien_thoai,
+      vai_tro: payload.vai_tro,
+      mat_khau: payload.password,
+      xac_nhan_mat_khau: payload.confirmPassword,
+    });
     return data;
   },
 
-  async updateProfile(userId, payload) {
+  async updateProfile(_userId, payload) {
     if (USE_MOCK_API) {
-      return mockAuthApi.updateProfile(userId, payload);
+      return mockAuthApi.updateProfile(_userId, payload);
     }
-    const { data } = await httpClient.put('/users/me', payload);
-    return data;
+    const body = {};
+    if (payload.so_dien_thoai !== undefined) body.so_dien_thoai = payload.so_dien_thoai;
+    if (payload.id_trinh_do !== undefined) body.ma_trinh_do = payload.id_trinh_do;
+    const { data } = await httpClient.patch('/ho-so', body);
+    return mapBackendUser(data.ho_so);
   },
 
-  async changePassword(userId, payload) {
+  async changePassword(_userId, payload) {
     if (USE_MOCK_API) {
-      return mockAuthApi.changePassword(userId, payload);
+      return mockAuthApi.changePassword(_userId, payload);
     }
-    const { data } = await httpClient.put('/users/me/password', payload);
+    const { data } = await httpClient.post('/ho-so/doi-mat-khau', {
+      mat_khau_hien_tai: payload.currentPassword,
+      mat_khau_moi: payload.newPassword,
+      xac_nhan_mat_khau_moi: payload.confirmPassword || payload.newPassword,
+    });
+    setStoredToken(data.access_token);
     return data;
   },
 };

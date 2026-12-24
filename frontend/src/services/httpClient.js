@@ -43,6 +43,9 @@ httpClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error?.response?.status;
+    if (error?.response?.data) {
+      error.response.data.detail = error.response.data.detail || error.response.data.message;
+    }
     if (status === 401) {
       window.dispatchEvent(
         new CustomEvent('bc:unauthorized', {

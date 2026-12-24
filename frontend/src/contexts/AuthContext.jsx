@@ -84,12 +84,8 @@ export function AuthProvider({ children }) {
   );
 
   const register = useCallback(
-    async (payload) => {
-      const result = await authService.register(payload);
-      persistSession(result);
-      return result;
-    },
-    [persistSession]
+    (payload) => authService.register(payload),
+    []
   );
 
   const updateProfile = useCallback(
@@ -106,9 +102,17 @@ export function AuthProvider({ children }) {
   const changePassword = useCallback(
     async (payload) => {
       if (!session?.user) throw new Error('Chưa đăng nhập.');
-      return authService.changePassword(session.user.id, payload);
+      const result = await authService.changePassword(session.user.id, payload);
+      if (result.access_token && Number.isFinite(result.expires_in)) {
+        persistSession({
+          ...session,
+          access_token: result.access_token,
+          expires_at: Date.now() + result.expires_in * 1000,
+        });
+      }
+      return result;
     },
-    [session]
+    [session, persistSession]
   );
 
   return (

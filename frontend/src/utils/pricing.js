@@ -46,6 +46,7 @@ export function validatePriceConfig({ gia, he_so: heSo, phu_thu: phuThu }) {
   else if (price % PRICE_STEP !== 0) errors.gia = 'Giá mỗi giờ phải là bội số của 2.000đ (mỗi 30 phút là bội số của 1.000đ).';
   if (heSo === '' || !(factor >= 1)) errors.he_so = 'Hệ số phải từ 1 trở lên để giá cao điểm không thấp hơn thấp điểm.';
   else if (factor >= 100) errors.he_so = 'Hệ số phải nhỏ hơn 100.';
+  else if (Number(factor.toFixed(2)) !== factor) errors.he_so = 'Hệ số chỉ có tối đa 2 chữ số thập phân.';
   if (phuThu === '' || !(extra >= 0)) errors.phu_thu = 'Phụ thu không được âm.';
   else if (extra % PRICE_STEP !== 0) errors.phu_thu = 'Phụ thu mỗi giờ phải là bội số của 2.000đ.';
   return errors;
@@ -53,11 +54,11 @@ export function validatePriceConfig({ gia, he_so: heSo, phu_thu: phuThu }) {
 
 export const currentPriceRows = (facility) => facility.bang_gia.find((v) => !v.hieu_luc_den)?.rows ?? [];
 
-/** Khoảng giá theo giờ của các loại sân mà cơ sở đang có; null khi chưa có bảng giá. */
+/** Các mức giá theo giờ của những loại sân mà cơ sở đang có; null khi chưa có bảng giá. */
 export function priceRange(facility) {
   const types = new Set(facility.san_con.map((c) => c.loai_san));
   const prices = currentPriceRows(facility)
     .filter((r) => types.has(r.loai_san))
     .map(hourPrice);
-  return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
+  return prices.length ? { prices, min: Math.min(...prices), max: Math.max(...prices) } : null;
 }

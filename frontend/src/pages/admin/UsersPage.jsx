@@ -209,6 +209,12 @@ function UserModal({ user, onClose, onSanction }) {
                 emptyText="Chưa có đơn đặt sân."
                 render={(x) => `#${x.id} · ${x.mo_ta} · ${x.trang_thai}`}
               />
+              <History
+                title="Kèo ghép gần đây"
+                items={user.lich_su_keo}
+                emptyText="Chưa tham gia kèo nào."
+                render={(x) => `#${x.id} · ${x.mo_ta} · ${x.trang_thai}`}
+              />
             </>
           ) : null}
           <History

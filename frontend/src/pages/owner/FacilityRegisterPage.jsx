@@ -1,10 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Send } from 'lucide-react';
 import FacilityInfoFields from '../../components/facility/FacilityInfoFields';
+import FacilityLocationFields from '../../components/facility/FacilityLocationFields';
 import FileUploader from '../../components/ui/FileUploader';
 import FormField from '../../components/ui/FormField';
-import LeafletMapBox from '../../components/ui/LeafletMapBox';
 import MockDataNotice from '../../components/ui/MockDataNotice';
 import { LICENSE_TYPES, MAX_UPLOAD_MB, PHOTO_TYPES, REVIEW_DAYS } from '../../constants/facility';
 import { useAuth } from '../../contexts/AuthContext';
@@ -52,13 +52,6 @@ export default function FacilityRegisterPage() {
       return next;
     });
   };
-
-  const markers = useMemo(() => {
-    if (form.vi_do === '' || form.kinh_do === '') return [];
-    const lat = Number(form.vi_do);
-    const lng = Number(form.kinh_do);
-    return Number.isFinite(lat) && Number.isFinite(lng) ? [{ lat, lng }] : [];
-  }, [form.vi_do, form.kinh_do]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -149,27 +142,7 @@ export default function FacilityRegisterPage() {
 
       <section className={cardClass}>
         <h2 className="text-base font-bold text-slate-900">Vị trí trên bản đồ</h2>
-        <p className="mb-3 mt-1 text-xs text-slate-500">Nhấn vào bản đồ để ghim vị trí sân, hoặc nhập tọa độ bên dưới.</p>
-        <LeafletMapBox selectable markers={markers} onPickLocation={handleChange} heightClass="h-80" />
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          {[
-            ['vi_do', 'Vĩ độ', '10.797200'],
-            ['kinh_do', 'Kinh độ', '106.712500'],
-          ].map(([name, label, placeholder]) => (
-            <FormField key={name} id={name} label={label} required error={errors[name]}>
-              {(props) => (
-                <input
-                  type="number"
-                  step="any"
-                  placeholder={placeholder}
-                  {...props}
-                  value={form[name]}
-                  onChange={(e) => handleChange({ [name]: e.target.value })}
-                />
-              )}
-            </FormField>
-          ))}
-        </div>
+        <FacilityLocationFields form={form} errors={errors} onChange={handleChange} />
       </section>
 
       <section className={`${cardClass} grid gap-5 md:grid-cols-2`}>

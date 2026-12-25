@@ -24,18 +24,16 @@ export function validateFacilityInfo(form) {
   } else if (form.gio_mo >= form.gio_dong) {
     errors.gio_dong = 'Giờ đóng cửa phải sau giờ mở cửa.';
   }
+  if (form.vi_do === '' || form.kinh_do === '') {
+    errors.vi_do = 'Vui lòng chọn vị trí trên bản đồ hoặc nhập tọa độ.';
+  } else if (!isInVietnam(Number(form.vi_do), Number(form.kinh_do))) {
+    errors.vi_do = 'Tọa độ phải nằm trong Việt Nam (vĩ độ 8.5 đến 23.4, kinh độ 102.1 đến 109.5).';
+  }
   return errors;
 }
 
 export function validateRegistration(form) {
   const errors = validateFacilityInfo(form);
-  const lat = Number(form.vi_do);
-  const lng = Number(form.kinh_do);
-  if (form.vi_do === '' || form.kinh_do === '') {
-    errors.vi_do = 'Vui lòng chọn vị trí trên bản đồ hoặc nhập tọa độ.';
-  } else if (!isInVietnam(lat, lng)) {
-    errors.vi_do = 'Tọa độ phải nằm trong Việt Nam (vĩ độ 8.5 đến 23.4, kinh độ 102.1 đến 109.5).';
-  }
   const count = Number(form.so_san_con);
   if (!Number.isInteger(count) || count < 1) errors.so_san_con = 'Số lượng sân con phải là số nguyên từ 1 trở lên.';
   else if (count > 100) errors.so_san_con = 'Số lượng sân con tối đa 100 cho mỗi hồ sơ.';

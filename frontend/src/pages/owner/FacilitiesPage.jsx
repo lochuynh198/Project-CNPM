@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Pencil, Plus, Save, Wrench } from 'lucide-react';
 import FacilityInfoFields from '../../components/facility/FacilityInfoFields';
+import FacilityLocationFields from '../../components/facility/FacilityLocationFields';
 import Badge from '../../components/ui/Badge';
 import FileUploader from '../../components/ui/FileUploader';
 import FormField from '../../components/ui/FormField';
@@ -26,6 +27,7 @@ function InfoForm({ facility, onSave }) {
   const [form, setForm] = useState(facility);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const handleChange = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,13 +52,17 @@ function InfoForm({ facility, onSave }) {
   return (
     <form onSubmit={handleSubmit} noValidate className={`${cardClass} space-y-4`}>
       <h2 className="text-base font-bold text-slate-900">Thông tin cơ sở</h2>
-      <FacilityInfoFields form={form} errors={errors} onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))} />
+      <FacilityInfoFields form={form} errors={errors} onChange={handleChange} />
+      <div>
+        <h3 className="text-sm font-bold text-slate-900">Vị trí trên bản đồ</h3>
+        <FacilityLocationFields form={form} errors={errors} onChange={handleChange} />
+      </div>
       <FileUploader
         label="Ảnh thực tế cơ sở"
         accept={PHOTO_TYPES}
         maxSizeMb={MAX_UPLOAD_MB}
         files={form.anh}
-        onChange={(anh) => setForm((prev) => ({ ...prev, anh }))}
+        onChange={(anh) => handleChange({ anh })}
       />
       <div className="flex justify-end">
         <button type="submit" disabled={saving} className={primaryBtn}>

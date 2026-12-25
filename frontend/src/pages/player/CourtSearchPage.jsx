@@ -13,15 +13,17 @@ import { priceRange } from '../../utils/pricing';
 const EMPTY_FILTERS = { keyword: '', quan_huyen: '', min: '', max: '', tien_ich: [] };
 const cardClass = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
 
-/** Kết hợp mọi điều kiện (BR-06); khoảng giá so với giá theo giờ thấp nhất của cụm sân. */
+/** Kết hợp mọi điều kiện (BR-06); cụm sân đạt khoảng giá khi có ít nhất một mức giá nằm trong đó. */
 function matches(item, filters) {
   const { facility, range } = item;
   const text = normalizeText(`${facility.ten} ${facility.dia_chi} ${facility.quan_huyen}`);
   if (!text.includes(normalizeText(filters.keyword))) return false;
   if (filters.quan_huyen && facility.quan_huyen !== filters.quan_huyen) return false;
-  if ((filters.min !== '' || filters.max !== '') && !range) return false;
-  if (filters.min !== '' && range.min < Number(filters.min)) return false;
-  if (filters.max !== '' && range.min > Number(filters.max)) return false;
+  if (filters.min !== '' || filters.max !== '') {
+    const min = Number(filters.min);
+    const max = filters.max === '' ? Infinity : Number(filters.max);
+    if (!range?.prices.some((price) => price >= min && price <= max)) return false;
+  }
   return filters.tien_ich.every((id) => facility.tien_ich.includes(id));
 }
 
@@ -229,12 +231,24 @@ export default function CourtSearchPage() {
               Không tìm thấy sân cầu lông phù hợp. Vui lòng thay đổi các tiêu chí lọc.
             </p>
           ) : view === 'map' ? (
-            <LeafletMapBox
-              markers={markers}
-              fitMarkers
-              onSelectMarker={(id) => navigate(`/player/courts/${id}`)}
-              heightClass="h-[28rem]"
-            />
+            <>
+              <LeafletMapBox
+                markers={markers}
+                fitMarkers
+                onSelectMarker={(id) => navigate(`/player/courts/${id}`)}
+                heightClass="h-[28rem]"
+              />
+              <ul className={`${cardClass} divide-y divide-slate-100 text-sm`} aria-label="Địa chỉ các cụm sân">
+                {results.map(({ facility: f }) => (
+                  <li key={f.id} className="break-words py-2 text-slate-600">
+                    <Link to={`/player/courts/${f.id}`} className="font-semibold text-brand-700 hover:underline">
+                      {f.ten}
+                    </Link>{' '}
+                    · {f.dia_chi}, {f.quan_huyen}
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {results.map(({ facility: f, range, distance }) => (

@@ -31,6 +31,9 @@ function initialConfigs(version) {
   return { TIEU_CHUAN: standard, VIP: vip, separateVip: JSON.stringify(vip) !== JSON.stringify(standard) };
 }
 
+const describeConfig = ({ gia, he_so: heSo, phu_thu: phuThu }) =>
+  `${formatVnd(gia)}/giờ, cao điểm ×${heSo}, cuối tuần +${formatVnd(phuThu)}`;
+
 function PriceFields({ type, config, errors, onChange }) {
   const field = (name, label, hint, step, min) => (
     <FormField id={`${type}-${name}`} label={label} required hint={hint} error={errors[name]}>
@@ -200,7 +203,7 @@ function PriceEditor({ facility, ownerId, onSaved }) {
         ) : (
           <ul className="mt-3 divide-y divide-slate-200 text-sm">
             {facility.bang_gia.map((version) => {
-              const config = configFromRows(version.rows, 'TIEU_CHUAN');
+              const { TIEU_CHUAN: standard, VIP: vip, separateVip } = initialConfigs(version);
               return (
                 <li key={version.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5">
                   <span className="text-slate-700">
@@ -208,7 +211,8 @@ function PriceEditor({ facility, ownerId, onSaved }) {
                     {version.hieu_luc_den ? formatDateTime(version.hieu_luc_den) : <strong className="text-emerald-700">đang áp dụng</strong>}
                   </span>
                   <span className="text-slate-600">
-                    Tiêu chuẩn {formatVnd(config.gia)}/giờ, cao điểm ×{config.he_so}, cuối tuần +{formatVnd(config.phu_thu)}
+                    {separateVip ? 'Tiêu chuẩn' : 'Mọi loại sân'}: {describeConfig(standard)}
+                    {separateVip ? <span className="block">VIP: {describeConfig(vip)}</span> : null}
                   </span>
                 </li>
               );

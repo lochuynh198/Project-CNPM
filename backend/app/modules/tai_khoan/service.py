@@ -1,6 +1,6 @@
 """Nghiệp vụ UC-01, UC-02, UC-03."""
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -44,6 +44,16 @@ def _loi_trung(fields: list[str]) -> AppError:
     return AppError(409, "DA_TON_TAI", message, errors)
 
 
+def _loi_khoa_dang_nhap(mo_khoa_luc: datetime) -> AppError:
+    # FE dùng thời điểm này để hiện đồng hồ đếm ngược
+    return AppError(
+        423,
+        "TAM_KHOA_DANG_NHAP",
+        KHOA_DANG_NHAP,
+        {"khoa_dang_nhap_den": mo_khoa_luc.isoformat()},
+    )
+
+
 class TaiKhoanService:
     def __init__(self, db: Session):
         self.db = db
@@ -80,7 +90,7 @@ class TaiKhoanService:
         now = security.now_utc()
         if user.khoa_dang_nhap_den is not None:
             if user.khoa_dang_nhap_den > now:
-                raise AppError(423, "TAM_KHOA_DANG_NHAP", KHOA_DANG_NHAP)
+                raise _loi_khoa_dang_nhap(user.khoa_dang_nhap_den)
             user.khoa_dang_nhap_den = None
             user.so_lan_dang_nhap_sai = 0
         if user.bi_khoa(now):  # BR-05
@@ -93,7 +103,7 @@ class TaiKhoanService:
                 user.khoa_dang_nhap_den = now + THOI_GIAN_KHOA
             self.db.commit()  # phải lưu bộ đếm trước khi trả lỗi
             if khoa:
-                raise AppError(423, "TAM_KHOA_DANG_NHAP", KHOA_DANG_NHAP)
+                raise _loi_khoa_dang_nhap(user.khoa_dang_nhap_den)
             raise AppError(401, "SAI_THONG_TIN", SAI_THONG_TIN)
 
         user.so_lan_dang_nhap_sai = 0
@@ -146,7 +156,7 @@ class TaiKhoanService:
         if "ma_trinh_do" in sent:
             user.ma_trinh_do = data.ma_trinh_do
         user.ngay_cap_nhat = security.now_utc()
-        self._luu()
+        self._luu(conflict_fields=["so_dien_thoai"] if "so_dien_thoai" in sent else None)
         return self.ho_so(user)
 
     def doi_mat_khau(self, user: NguoiDung, data: DoiMatKhauRequest) -> TokenResponse:
@@ -161,9 +171,15 @@ class TaiKhoanService:
         self._luu()
         return self._cap_token(user)
 
-    def _luu(self) -> None:
+    def _luu(self, conflict_fields: list[str] | None = None) -> None:
         try:
             self.db.commit()
+        except IntegrityError as exc:  # phải đứng trước SQLAlchemyError (lớp cha)
+            self.db.rollback()
+            if conflict_fields:  # người khác vừa lấy mất giá trị này
+                raise _loi_trung(conflict_fields)
+            logger.error("Không lưu được hồ sơ: %s", type(exc).__name__)
+            raise AppError(503, "LOI_LUU_DU_LIEU", LOI_LUU)
         except SQLAlchemyError as exc:  # ngoại lệ 5a
             self.db.rollback()
             logger.error("Không lưu được hồ sơ: %s", type(exc).__name__)

@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
+from threading import Barrier
 
 import jwt
 import pytest
@@ -12,6 +13,7 @@ from app.core.deps import require_roles
 from app.core.errors import register_error_handlers
 from app.core.security import now_utc
 from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan, VaiTro
+from app.modules.tai_khoan.repository import TaiKhoanRepository
 
 PASSWORD = "MatKhau123"
 
@@ -58,7 +60,6 @@ def test_dang_ky_thanh_cong(client, db):
     ("ten_hien_thi", "   "), ("ten_hien_thi", "a" * 51), ("vai_tro", "ADMIN"),
     ("so_dien_thoai", "0201234567"), ("ten_hien_thi", "Lê Nguyễn Anh Khoa"),  # mới thêm
 ])
-
 def test_dang_ky_du_lieu_sai(client, field, value):
     data = form(**{field: value})
     if field == "mat_khau":
@@ -114,9 +115,15 @@ def test_email_la_va_sai_mat_khau_cung_thong_bao(client):
 
 def test_khoa_sau_5_lan_sai(client, db):
     register(client)
-    assert [login(client, "Sai12345").status_code for _ in range(5)] == [401] * 4 + [423]
-    assert login(client).status_code == 423  # đúng mật khẩu vẫn bị chặn
+    attempts = [login(client, "Sai12345") for _ in range(5)]
+    assert [r.status_code for r in attempts] == [401] * 4 + [423]
+    blocked = login(client)  # đúng mật khẩu vẫn bị chặn
+    assert blocked.status_code == 423
     user = get_user(db)
+    for r in (attempts[-1], blocked):  # FE cần thời điểm mở khóa để đếm ngược
+        mo_khoa = datetime.fromisoformat(r.json()["errors"]["khoa_dang_nhap_den"])
+        assert mo_khoa == user.khoa_dang_nhap_den
+    assert timedelta(minutes=14) < user.khoa_dang_nhap_den - now_utc() <= timedelta(minutes=15)
     user.khoa_dang_nhap_den = now_utc() - timedelta(seconds=1)
     db.commit()
     assert login(client, "Sai12345").status_code == 401  # đếm lại từ đầu
@@ -229,6 +236,34 @@ def test_sua_trung_sdt(client):
     register(client, ten_hien_thi="B", email="b@gmail.com", so_dien_thoai="0911111111")
     r = client.patch("/api/ho-so", headers=auth(client), json={"so_dien_thoai": "0911111111"})
     assert r.status_code == 409
+    assert "so_dien_thoai" in r.json()["errors"]
+
+
+def test_hai_nguoi_cung_doi_sang_mot_sdt(client, monkeypatch):
+    register(client)
+    register(client, ten_hien_thi="B", email="b@gmail.com", so_dien_thoai="0911111111")
+    headers = [auth(client), auth(client, email="b@gmail.com")]
+
+    # Cả hai request phải kiểm tra trùng xong rồi mới được commit
+    barrier = Barrier(2, timeout=10)
+    kiem_tra_that = TaiKhoanRepository.truong_bi_trung
+
+    def kiem_tra_roi_cho(self, **kw):
+        ket_qua = kiem_tra_that(self, **kw)
+        barrier.wait()
+        return ket_qua
+
+    monkeypatch.setattr(TaiKhoanRepository, "truong_bi_trung", kiem_tra_roi_cho)
+
+    def doi_sdt(h):
+        return client.patch("/api/ho-so", headers=h, json={"so_dien_thoai": "0987654321"})
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(doi_sdt, headers))
+
+    assert sorted(r.status_code for r in results) == [200, 409]
+    loser = next(r for r in results if r.status_code == 409)
+    assert "so_dien_thoai" in loser.json()["errors"]
 
 
 def test_chu_san_khong_co_uy_tin_va_trinh_do(client):
@@ -262,3 +297,9 @@ def test_doi_mat_khau(client):
 
 def test_danh_muc_trinh_do(client):
     assert len(client.get("/api/trinh-do").json()) == 14
+
+@pytest.mark.parametrize("ten", ["Khoá", "Khoa 123"])
+def test_ten_hien_thi_co_dau_hoac_khoang_trang(client, ten):
+    r = register(client, ten_hien_thi=ten)
+    assert r.status_code == 422
+    assert "ten_hien_thi" in r.json()["errors"]

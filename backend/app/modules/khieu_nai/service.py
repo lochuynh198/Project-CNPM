@@ -169,6 +169,21 @@ class KhieuNaiService:
                     raise AppError(
                         422, "SO_TIEN_HOAN_KHONG_HOP_LE", "Số tiền hoàn phải lớn hơn 0."
                     )
+                muc_toi_da: int | None = kn.so_tien if kn.so_tien > 0 else None
+                if kn.id_dat_san is not None:
+                    dat_san = self.db.get(DatSan, kn.id_dat_san)
+                    if dat_san is not None:
+                        muc_toi_da = (
+                            min(muc_toi_da, dat_san.tong_tien)
+                            if muc_toi_da is not None
+                            else dat_san.tong_tien
+                        )
+                if muc_toi_da is not None and so_tien_hoan > muc_toi_da:
+                    raise AppError(
+                        422,
+                        "SO_TIEN_HOAN_VUOT_MUC",
+                        f"Số tiền hoàn không được vượt quá {muc_toi_da} VNĐ.",
+                    )
                 if not self.repo.da_co_hoan_tien(kn.id):
                     self.repo.them_hoan_tien(
                         HoanTien(

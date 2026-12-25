@@ -1,5 +1,6 @@
 """Schema Pydantic cho khiếu nại người chơi & xử lý Kanban Admin (UC-16, UC-28)."""
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -15,7 +16,9 @@ class TaoKhieuNaiRequest(BaseModel):
     ma_giao_dich_vnpay: str | None = Field(default=None, max_length=40)
     tieu_de: str = Field(min_length=3, max_length=200)
     noi_dung: str = Field(min_length=20, max_length=2000)
-    anh_bang_chung: list[str] = Field(default_factory=list, max_length=5)
+    anh_bang_chung: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(
+        default_factory=list, max_length=5
+    )
 
     @field_validator("tieu_de", "noi_dung")
     @classmethod

@@ -1,17 +1,18 @@
 """Integration tests cho UC-12, UC-13, UC-14 (Keo), UC-15 (DanhGia/UyTin), UC-16 & UC-28 (KhieuNai)."""
-from datetime import timedelta
+from datetime import date, time, timedelta
 
 from sqlalchemy import select
 
 from app.core.domain_enums import (
-    LoaiDatSan, LoaiKhieuNai, LoaiSan, TrangThaiCoSo, TrangThaiDatSan,
-    TrangThaiKeo, TrangThaiKhieuNai, TrangThaiSanCon,
+    LoaiDatSan, LoaiGiaoDich, LoaiKhieuNai, LoaiSan, PhuongThucThanhToan,
+    TrangThaiCoSo, TrangThaiDatSan, TrangThaiGiaoDich, TrangThaiKeo,
+    TrangThaiKhieuNai, TrangThaiSanCon,
 )
 from app.core.security import hash_password, now_utc
 from app.modules.co_so.models import CoSoSan, SanCon
-from app.modules.dat_san.models import DatSan, HoanTien
+from app.modules.dat_san.models import DatSan, GiaoDich, HoanTien, KhungGioDat
 from app.modules.keo.models import Keo
-from app.modules.tai_khoan.models import NguoiDung, VaiTro
+from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan, VaiTro
 
 PW = "MatKhau123"
 
@@ -130,22 +131,82 @@ def test_keo_tao_tham_gia_rut_sat_gio(client, db):
     assert r_leave.json()["diem_uy_tin_moi"] == 75
     assert r_leave.json()["trang_thai_keo"] == TrangThaiKeo.DANG_TUYEN.value
 
+    # Item 8: Vào lại rồi rút sát giờ lần 2 -> không trừ thêm và bi_tru_diem_uy_tin = False
+    assert client.post(f"/api/keo/{keo_id}/tham-gia", headers=h2).status_code == 200
+    r_leave2 = client.post(f"/api/keo/{keo_id}/rut", headers=h2)
+    assert r_leave2.status_code == 200
+    assert r_leave2.json()["bi_tru_diem_uy_tin"] is False
+    assert r_leave2.json()["diem_uy_tin_moi"] == 75
+
+    # Item 3: Sau khi trận đã bắt đầu thì không thể tham gia hoặc rút
+    db_ds.bat_dau = now_utc() - timedelta(minutes=10)
+    db.commit()
+    assert client.post(f"/api/keo/{keo_id}/tham-gia", headers=h2).status_code == 400
+
+
+def test_xac_nhan_tiep_tuc_br36_va_hoan_coc(client, db):
+    owner = _make_user(db, name="ChuSan3", email="owner3@gmail.com", phone="0931111111", role=VaiTro.CHU_SAN)
+    p1 = _make_user(db, name="Host3", email="host3@gmail.com", phone="0932222222", role=VaiTro.NGUOI_CHOI, rep=90)
+    p2 = _make_user(db, name="Mem3", email="mem3@gmail.com", phone="0933333333", role=VaiTro.NGUOI_CHOI, rep=90)
+    ds = _make_booking(db, owner, p1, offset_hours=30)
+    db.add(KhungGioDat(id_dat_san=ds.id, id_san_con=ds.id_san_con, ngay=date.today(), gio_bat_dau=time(18, 0), don_gia=100000, dang_giu=True))
+    gd = GiaoDich(
+        id_dat_san=ds.id,
+        loai=LoaiGiaoDich.COC,
+        phuong_thuc=PhuongThucThanhToan.VNPAY,
+        so_tien=100000,
+        trang_thai=TrangThaiGiaoDich.THANH_CONG,
+        thoi_diem_thanh_toan=now_utc(),
+    )
+    db.add(gd)
+    db.commit()
+
+    h1 = _auth(client, p1.email)
+    h2 = _auth(client, p2.email)
+    keo_id = client.post(
+        "/api/keo",
+        headers=h1,
+        json={"id_dat_san": ds.id, "ma_trinh_do": 8, "tong_so_nguoi": 4},
+    ).json()["id"]
+    assert client.post(f"/api/keo/{keo_id}/tham-gia", headers=h2).status_code == 200
+
+    # Ngoài khung 2–3 giờ (còn 30h) -> bị chặn 400
+    assert client.post(f"/api/keo/{keo_id}/xac-nhan-tiep-tuc", headers=h2, json={"tiep_tuc": False}).status_code == 400
+
+    # Đưa về đúng khung 2.5 giờ trước trận khi kèo vẫn thiếu người (2/4) -> hủy kèo + hủy đơn + trả slot + tạo HoanTien
+    db_ds = db.get(DatSan, ds.id)
+    db_ds.bat_dau = now_utc() + timedelta(hours=2, minutes=30)
+    db_ds.ket_thuc = db_ds.bat_dau + timedelta(hours=2)
+    db.commit()
+
+    r_cancel = client.post(f"/api/keo/{keo_id}/xac-nhan-tiep-tuc", headers=h2, json={"tiep_tuc": False})
+    assert r_cancel.status_code == 200, r_cancel.text
+    assert r_cancel.json()["trang_thai"] == TrangThaiKeo.DA_HUY.value
+    db.expire_all()
+    assert db.get(DatSan, ds.id).trang_thai == TrangThaiDatSan.DA_HUY
+    slot = db.scalar(select(KhungGioDat).where(KhungGioDat.id_dat_san == ds.id))
+    assert slot.dang_giu is False
+    ht = db.scalar(select(HoanTien).where(HoanTien.id_giao_dich == gd.id))
+    assert ht is not None and ht.so_tien == 100000
+
 
 def test_danh_gia_an_danh_va_uy_tin(client, db):
     owner = _make_user(db, name="ChuSan2", email="owner2@gmail.com", phone="0911111111", role=VaiTro.CHU_SAN)
     p1 = _make_user(db, name="PlayerA", email="pa@gmail.com", phone="0912222222", role=VaiTro.NGUOI_CHOI, rep=90)
     p2 = _make_user(db, name="PlayerB", email="pb@gmail.com", phone="0913333333", role=VaiTro.NGUOI_CHOI, rep=90)
-    ds = _make_booking(db, owner, p1, offset_hours=24)
+    p3 = _make_user(db, name="PlayerC", email="pc@gmail.com", phone="0914444444", role=VaiTro.NGUOI_CHOI, rep=90)
+    p4 = _make_user(db, name="PlayerD", email="pd@gmail.com", phone="0915555555", role=VaiTro.NGUOI_CHOI, rep=90)
+    ds = _make_booking(db, owner, p1, offset_hours=25)
 
-    h1 = _auth(client, p1.email)
-    h2 = _auth(client, p2.email)
+    h1, h2, h3, h4 = _auth(client, p1.email), _auth(client, p2.email), _auth(client, p3.email), _auth(client, p4.email)
 
     keo_id = client.post(
         "/api/keo",
         headers=h1,
-        json={"id_dat_san": ds.id, "ma_trinh_do": 8, "tong_so_nguoi": 2},
+        json={"id_dat_san": ds.id, "ma_trinh_do": 8, "tong_so_nguoi": 4},
     ).json()["id"]
-    client.post(f"/api/keo/{keo_id}/tham-gia", headers=h2)
+    for h in (h2, h3, h4):
+        assert client.post(f"/api/keo/{keo_id}/tham-gia", headers=h).status_code == 200
 
     # Giả lập trận vừa kết thúc 2 giờ trước
     db_ds = db.get(DatSan, ds.id)
@@ -155,20 +216,25 @@ def test_danh_gia_an_danh_va_uy_tin(client, db):
     db_keo.trang_thai = TrangThaiKeo.HOAN_THANH
     db.commit()
 
-    # UC-15: Player A đánh giá tốt Player B -> +2 điểm uy tín và ẩn danh người đánh giá
-    r_rate = client.post(
+    # Item 5: Player B nhận 1 sao, rồi 5 sao, rồi 5 sao -> TB trận = 3.67 >= 3.0 -> kết quả cuối +2 (92)
+    r_low = client.post(
         f"/api/keo/{keo_id}/danh-gia",
         headers=h1,
-        json={
-            "id_nguoi_duoc_danh_gia": p2.id,
-            "diem_dung_gio": 5,
-            "diem_thai_do": 5,
-            "diem_trinh_do": 4,
-            "nhan_xet": "Choi rat tot",
-        },
+        json={"id_nguoi_duoc_danh_gia": p2.id, "diem_dung_gio": 1, "diem_thai_do": 1, "diem_trinh_do": 1},
     )
-    assert r_rate.status_code == 201, r_rate.text
-    assert "id_nguoi_danh_gia" not in r_rate.json()
+    assert r_low.status_code == 201 and "id_nguoi_danh_gia" not in r_low.json()
+    assert client.get("/api/uy-tin/cua-toi", headers=h2).json()["diem_uy_tin"] == 88
+
+    assert client.post(
+        f"/api/keo/{keo_id}/danh-gia",
+        headers=h3,
+        json={"id_nguoi_duoc_danh_gia": p2.id, "diem_dung_gio": 5, "diem_thai_do": 5, "diem_trinh_do": 5},
+    ).status_code == 201
+    assert client.post(
+        f"/api/keo/{keo_id}/danh-gia",
+        headers=h4,
+        json={"id_nguoi_duoc_danh_gia": p2.id, "diem_dung_gio": 5, "diem_thai_do": 5, "diem_trinh_do": 5},
+    ).status_code == 201
 
     # Đánh giá trùng bị chặn 409
     assert (
@@ -180,9 +246,7 @@ def test_danh_gia_an_danh_va_uy_tin(client, db):
         == 409
     )
 
-    r_rep = client.get("/api/uy-tin/cua-toi", headers=h2)
-    assert r_rep.status_code == 200
-    assert r_rep.json()["diem_uy_tin"] == 92
+    assert client.get("/api/uy-tin/cua-toi", headers=h2).json()["diem_uy_tin"] == 92
 
 
 def test_khieu_nai_va_admin_xu_ly(client, db):
@@ -209,8 +273,44 @@ def test_khieu_nai_va_admin_xu_ly(client, db):
     kn_id = r_create.json()["id"]
     assert r_create.json()["trang_thai"] == TrangThaiKhieuNai.CHO_TIEP_NHAN.value
 
-    # UC-28: Admin tiếp nhận & chấp thuận hoàn tiền + phục hồi 5 điểm uy tín
+    # Item 10: Đường dẫn ảnh > 300 ký tự trả 422
+    assert (
+        client.post(
+            "/api/khieu-nai",
+            headers=hp,
+            json={
+                "loai": LoaiKhieuNai.HOAN_COC.value,
+                "so_tien": 120000,
+                "tieu_de": "Anh qua dai",
+                "noi_dung": "Noi dung khieu nai hop le co do dai tren 20 ky tu.",
+                "anh_bang_chung": ["x" * 301],
+            },
+        ).status_code
+        == 422
+    )
+
+    # UC-28: Admin tiếp nhận; Item 12: hoàn vượt số tiền khiếu nại bị chặn 422
     assert client.post(f"/api/admin/khieu-nai/{kn_id}/tiep-nhan", headers=ha).status_code == 200
+    assert (
+        client.post(
+            f"/api/admin/khieu-nai/{kn_id}/xu-ly",
+            headers=ha,
+            json={
+                "chap_thuan": True,
+                "phan_hoi": "Thu hoan so tien vuot muc khieu nai.",
+                "tao_lenh_hoan_tien": True,
+                "so_tien_hoan": 999000000,
+            },
+        ).status_code
+        == 422
+    )
+
+    # Item 7: Giả lập tài khoản đang bị khóa vĩnh viễn do điểm về 0 -> phục hồi điểm mở lại HOAT_DONG
+    db_player = db.get(NguoiDung, player.id)
+    db_player.diem_uy_tin = 0
+    db_player.trang_thai = TrangThaiTaiKhoan.KHOA_VINH_VIEN
+    db.commit()
+
     r_resolve = client.post(
         f"/api/admin/khieu-nai/{kn_id}/xu-ly",
         headers=ha,
@@ -234,7 +334,9 @@ def test_khieu_nai_va_admin_xu_ly(client, db):
         == 409
     )
 
-    # Kiểm tra đã tạo lệnh hoàn tiền & cộng 5 điểm uy tín
+    # Kiểm tra đã tạo lệnh hoàn tiền, cộng 5 điểm uy tín và mở khóa lại tài khoản
     ht = db.scalar(select(HoanTien).where(HoanTien.id_khieu_nai == kn_id))
     assert ht is not None and ht.so_tien == 120000
-    assert client.get("/api/uy-tin/cua-toi", headers=hp).json()["diem_uy_tin"] == 85
+    db.expire_all()
+    assert db.get(NguoiDung, player.id).trang_thai == TrangThaiTaiKhoan.HOAT_DONG
+    assert client.get("/api/uy-tin/cua-toi", headers=hp).json()["diem_uy_tin"] == 5

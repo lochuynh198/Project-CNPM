@@ -1,12 +1,15 @@
-"""Nghiệp vụ sàn ghép kèo (UC-12, UC-13, UC-14, BR-29, SC-03)."""
+"""Nghiệp vụ sàn ghép kèo (UC-12, UC-13, UC-14, BR-29, BR-32, BR-33, BR-36, SC-03)."""
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import security
 from app.core.domain_enums import (
-    LyDoUyTin, TacNhanHuyKeo, TrangThaiDatSan, TrangThaiKeo, TrangThaiThanhVienKeo,
+    KenhHoanTien, LoaiGiaoDich, LyDoHoanTien, LyDoUyTin, TacNhanHuyDatSan,
+    TacNhanHuyKeo, TrangThaiDatSan, TrangThaiGiaoDich, TrangThaiHoanTien,
+    TrangThaiKeo, TrangThaiThanhVienKeo,
 )
 from app.core.errors import AppError
-from app.modules.dat_san.models import DatSan
+from app.modules.dat_san.models import DatSan, GiaoDich, HoanTien, KhungGioDat
 from app.modules.keo.models import Keo, ThanhVienKeo
 from app.modules.keo.repository import KeoRepository
 from app.modules.keo.schemas import (
@@ -127,6 +130,46 @@ class KeoService:
         self.db.refresh(keo)
         return self._to_detail(keo)
 
+    def _kiem_tra_trung_lich(self, user_id: int, dat_san: DatSan, exclude_keo_id: int) -> None:
+        """BR-32: Chặn tham gia kèo nếu người chơi đã có đơn đặt sân hoặc kèo khác trùng giờ."""
+        # 1. Trùng với đơn đặt sân riêng đang hoạt động
+        trung_don = self.db.scalar(
+            select(DatSan.id).where(
+                DatSan.id_nguoi_dat == user_id,
+                DatSan.id != dat_san.id,
+                DatSan.trang_thai.in_([
+                    TrangThaiDatSan.CHO_THANH_TOAN_COC,
+                    TrangThaiDatSan.DA_COC,
+                    TrangThaiDatSan.DANG_DIEN_RA,
+                ]),
+                DatSan.bat_dau < dat_san.ket_thuc,
+                DatSan.ket_thuc > dat_san.bat_dau,
+            )
+        )
+        if trung_don is not None:
+            raise AppError(409, "TRUNG_LICH", "Bạn đã có đơn đặt sân khác trùng khung giờ này.")
+
+        # 2. Trùng với kèo khác đang tham gia
+        trung_keo = self.db.scalar(
+            select(Keo.id)
+            .join(ThanhVienKeo, ThanhVienKeo.id_keo == Keo.id)
+            .join(DatSan, DatSan.id == Keo.id_dat_san)
+            .where(
+                ThanhVienKeo.id_nguoi_choi == user_id,
+                ThanhVienKeo.trang_thai == TrangThaiThanhVienKeo.THAM_GIA,
+                Keo.id != exclude_keo_id,
+                Keo.trang_thai.in_([
+                    TrangThaiKeo.DANG_TUYEN,
+                    TrangThaiKeo.DA_DU_NGUOI,
+                    TrangThaiKeo.DANG_DIEN_RA,
+                ]),
+                DatSan.bat_dau < dat_san.ket_thuc,
+                DatSan.ket_thuc > dat_san.bat_dau,
+            )
+        )
+        if trung_keo is not None:
+            raise AppError(409, "TRUNG_LICH", "Bạn đã tham gia một kèo khác trùng khung giờ này.")
+
     # UC-13: Tham gia kèo ghép
     def tham_gia_keo(self, user: NguoiDung, id_keo: int) -> KeoChiTietResponse:
         if not uy_tin_rules.du_dieu_kien_ghep_keo(user.diem_uy_tin):
@@ -142,9 +185,18 @@ class KeoService:
         if keo.trang_thai != TrangThaiKeo.DANG_TUYEN:
             raise AppError(400, "KEO_KHONG_NHAN_NGUOI", "Kèo hiện không còn nhận thêm người chơi.")
 
+        now = security.now_utc()
+        dat_san = self.db.get(DatSan, keo.id_dat_san)
+        if dat_san is None or dat_san.bat_dau <= now:
+            raise AppError(
+                400, "TRAN_DA_BAT_DAU", "Không thể tham gia kèo sau khi trận đấu đã bắt đầu."
+            )
+
         existing = self.repo.lay_thanh_vien(id_keo, user.id)
         if existing is not None and existing.trang_thai == TrangThaiThanhVienKeo.THAM_GIA:
             raise AppError(409, "DA_THAM_GIA", "Bạn đã có mặt trong kèo này.")
+
+        self._kiem_tra_trung_lich(user.id, dat_san, exclude_keo_id=id_keo)
 
         so_nguoi = self.repo.dem_thanh_vien_tham_gia(id_keo)
         if so_nguoi >= keo.tong_so_nguoi:
@@ -152,7 +204,6 @@ class KeoService:
             self.db.commit()
             raise AppError(409, "KEO_DA_DU_NGUOI", "Kèo đã đủ số lượng người chơi.")
 
-        now = security.now_utc()
         if existing is not None:
             existing.trang_thai = TrangThaiThanhVienKeo.THAM_GIA
             existing.thoi_diem_tham_gia = now
@@ -190,25 +241,30 @@ class KeoService:
         if keo.trang_thai not in (TrangThaiKeo.DANG_TUYEN, TrangThaiKeo.DA_DU_NGUOI):
             raise AppError(400, "KHONG_THE_RUT_KEO", "Không thể rút khỏi kèo ở trạng thái hiện tại.")
 
+        now = security.now_utc()
+        dat_san = self.db.get(DatSan, keo.id_dat_san)
+        if dat_san is None or dat_san.bat_dau <= now:
+            raise AppError(
+                400, "TRAN_DA_BAT_DAU", "Không thể rút khỏi kèo sau khi trận đấu đã bắt đầu."
+            )
+
         tv = self.repo.lay_thanh_vien(id_keo, user.id)
         if tv is None or tv.trang_thai != TrangThaiThanhVienKeo.THAM_GIA:
             raise AppError(404, "CHUA_THAM_GIA", "Bạn chưa tham gia kèo này.")
 
-        now = security.now_utc()
         tv.trang_thai = TrangThaiThanhVienKeo.DA_RUT
         tv.thoi_diem_rut = now
 
         if keo.trang_thai == TrangThaiKeo.DA_DU_NGUOI:
             keo.trang_thai = TrangThaiKeo.DANG_TUYEN
 
-        dat_san = self.db.get(DatSan, keo.id_dat_san)
         bi_tru = False
-        if dat_san is not None and uy_tin_rules.la_rut_sat_gio(dat_san.bat_dau, now):
+        if uy_tin_rules.la_rut_sat_gio(dat_san.bat_dau, now):
             delta = uy_tin_rules.DELTA_MAC_DINH[LyDoUyTin.RUT_KEO_SAT_GIO]
-            self.uy_tin_service.ap_dung_bien_dong(
+            record = self.uy_tin_service.ap_dung_bien_dong(
                 user, LyDoUyTin.RUT_KEO_SAT_GIO, delta, id_keo=keo.id
             )
-            bi_tru = True
+            bi_tru = record is not None
 
         self.db.commit()
         msg = (
@@ -223,15 +279,28 @@ class KeoService:
             trang_thai_keo=keo.trang_thai,
         )
 
-    # SC-03: Phản hồi xác nhận tiếp tục ở mốc 2–3 giờ trước trận
+    # BR-36 & SC-03: Phản hồi xác nhận tiếp tục ở mốc 2–3 giờ trước trận khi kèo chưa đủ người
     def xac_nhan_tiep_tuc(
         self, user: NguoiDung, id_keo: int, data: XacNhanTiepTucRequest
     ) -> KeoChiTietResponse:
         keo = self.repo.tim_theo_id_de_cap_nhat(id_keo)
         if keo is None:
             raise AppError(404, "KHONG_TIM_THAY_KEO", "Không tìm thấy kèo ghép trận.")
-        if keo.trang_thai not in (TrangThaiKeo.DANG_TUYEN, TrangThaiKeo.DA_DU_NGUOI):
-            raise AppError(400, "TRANG_THAI_KHONG_HOP_LE", "Kèo không còn ở trạng thái chờ xác nhận.")
+        if keo.trang_thai != TrangThaiKeo.DANG_TUYEN:
+            raise AppError(
+                400,
+                "KHONG_CAN_XAC_NHAN",
+                "Chỉ xác nhận tiếp tục khi kèo đang tuyển và chưa đủ người.",
+            )
+
+        now = security.now_utc()
+        dat_san = self.db.get(DatSan, keo.id_dat_san)
+        if dat_san is None or not uy_tin_rules.trong_khung_xac_nhan_tiep_tuc(dat_san.bat_dau, now):
+            raise AppError(
+                400,
+                "NGOAI_KHUNG_XAC_NHAN",
+                "Chỉ được xác nhận tiếp tục trong khoảng từ 2 đến 3 giờ trước giờ bắt đầu trận đấu.",
+            )
 
         tv = self.repo.lay_thanh_vien(id_keo, user.id)
         if tv is None or tv.trang_thai != TrangThaiThanhVienKeo.THAM_GIA:
@@ -241,7 +310,39 @@ class KeoService:
         if not data.tiep_tuc:
             keo.trang_thai = TrangThaiKeo.DA_HUY
             keo.huy_boi = TacNhanHuyKeo.HE_THONG
-            keo.thoi_diem_huy = security.now_utc()
+            keo.thoi_diem_huy = now
+
+            # Hủy đồng bộ đơn đặt sân, giải phóng khung giờ và tạo lệnh hoàn cọc cho chủ kèo
+            if dat_san.trang_thai != TrangThaiDatSan.DA_HUY:
+                dat_san.trang_thai = TrangThaiDatSan.DA_HUY
+                dat_san.huy_boi = TacNhanHuyDatSan.HE_THONG
+                dat_san.thoi_diem_huy = now
+                self.db.execute(
+                    update(KhungGioDat)
+                    .where(KhungGioDat.id_dat_san == dat_san.id, KhungGioDat.dang_giu.is_(True))
+                    .values(dang_giu=False)
+                )
+                gd_coc = self.db.scalar(
+                    select(GiaoDich).where(
+                        GiaoDich.id_dat_san == dat_san.id,
+                        GiaoDich.loai == LoaiGiaoDich.COC,
+                        GiaoDich.trang_thai == TrangThaiGiaoDich.THANH_CONG,
+                    )
+                )
+                if gd_coc is not None:
+                    da_hoan = self.db.scalar(
+                        select(HoanTien.id).where(HoanTien.id_giao_dich == gd_coc.id)
+                    )
+                    if da_hoan is None:
+                        self.db.add(
+                            HoanTien(
+                                id_giao_dich=gd_coc.id,
+                                so_tien=gd_coc.so_tien,
+                                ly_do=LyDoHoanTien.KEO_BI_HUY,
+                                kenh=KenhHoanTien.VNPAY,
+                                trang_thai=TrangThaiHoanTien.CHO_HOAN_TIEN,
+                            )
+                        )
 
         self.db.commit()
         self.db.refresh(keo)

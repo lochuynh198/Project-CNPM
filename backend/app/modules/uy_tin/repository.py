@@ -66,3 +66,20 @@ class UyTinRepository:
             .order_by(desc(DanhGia.ngay_tao), desc(DanhGia.id))
         )
         return list(self.db.scalars(stmt))
+
+    def lay_danh_gia_trong_keo(self, id_keo: int, id_nguoi_duoc_danh_gia: int) -> list[DanhGia]:
+        stmt = select(DanhGia).where(
+            DanhGia.id_keo == id_keo,
+            DanhGia.id_nguoi_duoc_danh_gia == id_nguoi_duoc_danh_gia,
+        )
+        return list(self.db.scalars(stmt))
+
+    def lay_bien_dong_danh_gia_trong_keo(
+        self, id_nguoi_dung: int, id_keo: int
+    ) -> LichSuUyTin | None:
+        stmt = select(LichSuUyTin).where(
+            LichSuUyTin.id_nguoi_dung == id_nguoi_dung,
+            LichSuUyTin.id_keo == id_keo,
+            LichSuUyTin.ly_do.in_([LyDoUyTin.DANH_GIA_TOT, LyDoUyTin.DANH_GIA_THAP]),
+        )
+        return self.db.scalar(stmt)

@@ -52,6 +52,15 @@ class UyTinService:
         if rules.can_khoa_tai_khoan(diem_moi):
             nguoi_dung.trang_thai = TrangThaiTaiKhoan.KHOA_VINH_VIEN
             nguoi_dung.khoa_den = None
+        elif (
+            ly_do == LyDoUyTin.DIEU_CHINH_KHIEU_NAI
+            and thay_doi > 0
+            and diem_moi > 0
+            and nguoi_dung.trang_thai == TrangThaiTaiKhoan.KHOA_VINH_VIEN
+        ):
+            # Phục hồi điểm từ khiếu nại lên > 0 thì mở khóa lại tài khoản
+            nguoi_dung.trang_thai = TrangThaiTaiKhoan.HOAT_DONG
+            nguoi_dung.khoa_den = None
         record = LichSuUyTin(
             id_nguoi_dung=nguoi_dung.id,
             thay_doi=thay_doi,
@@ -107,6 +116,15 @@ class UyTinService:
                 "Chỉ các thành viên cùng tham gia trận đấu mới được đánh giá nhau.",
             )
 
+        # Khóa dòng người được đánh giá để chống race condition khi nhiều người đánh giá cùng lúc
+        nguoi_duoc_dg = self.db.scalar(
+            select(NguoiDung)
+            .where(NguoiDung.id == data.id_nguoi_duoc_danh_gia)
+            .with_for_update()
+        )
+        if nguoi_duoc_dg is None:
+            raise AppError(404, "KHONG_TIM_THAY_NGUOI_DUNG", "Không tìm thấy người được đánh giá.")
+
         if self.repo.da_danh_gia(id_keo, user.id, data.id_nguoi_duoc_danh_gia):
             raise AppError(409, "DA_DANH_GIA", "Bạn đã đánh giá người chơi này trong trận đấu này.")
 
@@ -121,15 +139,42 @@ class UyTinService:
                 nhan_xet=data.nhan_xet.strip() if data.nhan_xet else None,
             )
         )
+        self.db.flush()
 
-        ket_qua_uy_tin = rules.tinh_delta_danh_gia(
-            data.diem_dung_gio, data.diem_thai_do, data.diem_trinh_do
-        )
-        if ket_qua_uy_tin is not None:
-            nguoi_duoc_dg = self.db.get(NguoiDung, data.id_nguoi_duoc_danh_gia)
-            if nguoi_duoc_dg is not None:
-                ly_do, delta = ket_qua_uy_tin
-                self.ap_dung_bien_dong(nguoi_duoc_dg, ly_do, delta, id_keo=id_keo)
+        # BR-40: Tính điểm uy tín theo trung bình TẤT CẢ các đánh giá nhận được trong trận
+        tat_ca_dg = self.repo.lay_danh_gia_trong_keo(id_keo, data.id_nguoi_duoc_danh_gia)
+        tb_tran = sum(
+            (d.diem_dung_gio + d.diem_thai_do + d.diem_trinh_do) / 3 for d in tat_ca_dg
+        ) / len(tat_ca_dg)
+        ket_qua_uy_tin = rules.tinh_delta_tu_trung_binh_danh_gia(tb_tran)
+        bien_dong_cu = self.repo.lay_bien_dong_danh_gia_trong_keo(nguoi_duoc_dg.id, id_keo)
+
+        if ket_qua_uy_tin is None:
+            if bien_dong_cu is not None:
+                # Hoàn lại biến động cũ khi trung bình trận rơi vào vùng [2.0, 3.0)
+                nguoi_duoc_dg.diem_uy_tin = max(
+                    rules.DIEM_MIN,
+                    min(rules.DIEM_MAX, nguoi_duoc_dg.diem_uy_tin - bien_dong_cu.thay_doi),
+                )
+                self.db.delete(bien_dong_cu)
+        else:
+            ly_do_moi, delta_moi = ket_qua_uy_tin
+            if bien_dong_cu is None:
+                self.ap_dung_bien_dong(nguoi_duoc_dg, ly_do_moi, delta_moi, id_keo=id_keo)
+            elif bien_dong_cu.ly_do != ly_do_moi:
+                # Chuyển trạng thái (ví dụ từ DANH_GIA_THAP -> DANH_GIA_TOT khi thêm phiếu tốt)
+                diem_goc = max(
+                    rules.DIEM_MIN,
+                    min(rules.DIEM_MAX, nguoi_duoc_dg.diem_uy_tin - bien_dong_cu.thay_doi),
+                )
+                diem_moi = rules.tinh_diem_uy_tin_moi(diem_goc, delta_moi)
+                nguoi_duoc_dg.diem_uy_tin = diem_moi
+                bien_dong_cu.ly_do = ly_do_moi
+                bien_dong_cu.thay_doi = delta_moi
+                bien_dong_cu.diem_sau = diem_moi
+                if rules.can_khoa_tai_khoan(diem_moi):
+                    nguoi_duoc_dg.trang_thai = TrangThaiTaiKhoan.KHOA_VINH_VIEN
+                    nguoi_duoc_dg.khoa_den = None
 
         self.db.commit()
         self.db.refresh(danh_gia)

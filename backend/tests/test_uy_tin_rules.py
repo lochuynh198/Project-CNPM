@@ -76,12 +76,24 @@ def test_trong_han_danh_gia_48_gio():
     assert rules.trong_han_danh_gia(ket_thuc, ket_thuc + timedelta(hours=48, seconds=1)) is False
 
 
-def test_tinh_delta_danh_gia():
+def test_trong_khung_xac_nhan_tiep_tuc_2_den_3_gio():
+    bat_dau = datetime(2026, 12, 26, 18, 0, tzinfo=timezone.utc)
+    assert rules.trong_khung_xac_nhan_tiep_tuc(bat_dau, bat_dau - timedelta(hours=3, seconds=1)) is False
+    assert rules.trong_khung_xac_nhan_tiep_tuc(bat_dau, bat_dau - timedelta(hours=3)) is True
+    assert rules.trong_khung_xac_nhan_tiep_tuc(bat_dau, bat_dau - timedelta(hours=2, minutes=30)) is True
+    assert rules.trong_khung_xac_nhan_tiep_tuc(bat_dau, bat_dau - timedelta(hours=2)) is True
+    assert rules.trong_khung_xac_nhan_tiep_tuc(bat_dau, bat_dau - timedelta(hours=1, minutes=59, seconds=59)) is False
+
+
+def test_tinh_delta_danh_gia_br40():
+    # BR-40: TB >= 3.0 -> +2; 2.0 <= TB < 3.0 -> None; TB < 2.0 -> -2
     assert rules.tinh_delta_danh_gia(5, 4, 4) == (LyDoUyTin.DANH_GIA_TOT, 2)
-    assert rules.tinh_delta_danh_gia(4, 4, 4) == (LyDoUyTin.DANH_GIA_TOT, 2)
-    assert rules.tinh_delta_danh_gia(3, 3, 4) is None
-    assert rules.tinh_delta_danh_gia(2, 2, 2) == (LyDoUyTin.DANH_GIA_THAP, -2)
-    assert rules.tinh_delta_danh_gia(1, 2, 1) == (LyDoUyTin.DANH_GIA_THAP, -2)
+    assert rules.tinh_delta_danh_gia(3, 3, 3) == (LyDoUyTin.DANH_GIA_TOT, 2)
+    assert rules.tinh_delta_tu_trung_binh_danh_gia((5 + 5 + 1) / 3) == (LyDoUyTin.DANH_GIA_TOT, 2)
+    assert rules.tinh_delta_danh_gia(2, 3, 3) is None   # TB = 2.67
+    assert rules.tinh_delta_danh_gia(2, 2, 2) is None   # TB = 2.00
+    assert rules.tinh_delta_danh_gia(2, 2, 1) == (LyDoUyTin.DANH_GIA_THAP, -2)  # TB = 1.67
+    assert rules.tinh_delta_danh_gia(1, 1, 1) == (LyDoUyTin.DANH_GIA_THAP, -2)
     with pytest.raises(ValueError):
         rules.tinh_delta_danh_gia(0, 3, 3)
 

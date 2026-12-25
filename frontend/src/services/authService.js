@@ -15,10 +15,14 @@ function mapBackendUser(user) {
 }
 
 async function loginWithBackend({ email, password }) {
-  const { data } = await httpClient.post(LOGIN_PATH, {
-    email,
-    mat_khau: password,
-  });
+  const { data } = await httpClient
+    .post(LOGIN_PATH, { email, mat_khau: password })
+    .catch((err) => {
+      // Backend trả thời điểm mở khóa (ISO) khi nhập sai 5 lần; trang đăng nhập dùng để đếm ngược
+      const lockUntil = Date.parse(err?.response?.data?.errors?.khoa_dang_nhap_den);
+      if (lockUntil) err.lockUntil = lockUntil;
+      throw err;
+    });
   setStoredToken(data.access_token);
   const profile = await httpClient.get('/ho-so');
   return {

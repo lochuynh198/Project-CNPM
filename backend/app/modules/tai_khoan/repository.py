@@ -1,7 +1,7 @@
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.modules.tai_khoan.models import NguoiDung, TrinhDo
+from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan, TrinhDo, VaiTro
 
 
 class TaiKhoanRepository:
@@ -31,3 +31,44 @@ class TaiKhoanRepository:
 
     def danh_sach_trinh_do(self) -> list[TrinhDo]:
         return list(self.db.scalars(select(TrinhDo).order_by(TrinhDo.ma.desc())))
+
+    def tim_nguoi_dung_theo_id(self, user_id: int) -> NguoiDung | None:
+        return self.db.get(NguoiDung, user_id)
+
+    def admin_danh_sach_nguoi_dung(
+        self,
+        *,
+        tu_khoa: str | None = None,
+        vai_tro: VaiTro | None = None,
+        trang_thai: TrangThaiTaiKhoan | None = None,
+        uy_tin_duoi_60: bool = False,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[NguoiDung], int]:
+        filters = []
+        if tu_khoa:
+            kw = f"%{tu_khoa.strip()}%"
+            filters.append(
+                or_(
+                    NguoiDung.ten_hien_thi.ilike(kw),
+                    NguoiDung.email.ilike(kw),
+                    NguoiDung.so_dien_thoai.ilike(kw),
+                )
+            )
+        if vai_tro is not None:
+            filters.append(NguoiDung.vai_tro == vai_tro)
+        if trang_thai is not None:
+            filters.append(NguoiDung.trang_thai == trang_thai)
+        if uy_tin_duoi_60:
+            filters.append(NguoiDung.vai_tro == VaiTro.NGUOI_CHOI)
+            filters.append(NguoiDung.diem_uy_tin < 60)
+
+        total = self.db.scalar(select(func.count()).select_from(NguoiDung).where(*filters)) or 0
+        stmt = (
+            select(NguoiDung)
+            .where(*filters)
+            .order_by(NguoiDung.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return list(self.db.scalars(stmt)), total

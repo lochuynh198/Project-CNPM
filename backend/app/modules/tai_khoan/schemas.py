@@ -1,9 +1,10 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.modules.tai_khoan import validators as v
-from app.modules.tai_khoan.models import VaiTro
+from app.modules.tai_khoan.models import TrangThaiTaiKhoan, VaiTro
 
 
 class Request(BaseModel):
@@ -102,3 +103,39 @@ class CapNhatHoSoResponse(MessageResponse):
 
 class DoiMatKhauResponse(MessageResponse, TokenResponse):
     pass
+
+
+class AdminNguoiDungItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    ten_hien_thi: str
+    email: str
+    so_dien_thoai: str
+    vai_tro: VaiTro
+    diem_uy_tin: int | None = None
+    trang_thai: TrangThaiTaiKhoan
+    khoa_den: datetime | None = None
+    ngay_tao: datetime
+
+
+class AdminNguoiDungListResponse(BaseModel):
+    items: list[AdminNguoiDungItemResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class AdminCheTaiTaiKhoanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hanh_dong: Literal["TAM_KHOA_7_NGAY", "TAM_KHOA_30_NGAY", "KHOA_VINH_VIEN", "MO_KHOA"]
+    ly_do: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_ly_do(self):
+        cleaned = self.ly_do.strip() if self.ly_do else None
+        self.ly_do = cleaned or None
+        if self.hanh_dong != "MO_KHOA" and not self.ly_do:
+            raise ValueError("Vui lòng nhập lý do áp dụng chế tài")
+        return self

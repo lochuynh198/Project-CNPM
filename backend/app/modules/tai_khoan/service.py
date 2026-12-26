@@ -8,13 +8,17 @@ from sqlalchemy.orm import Session
 from app.core import security
 from app.core.config import get_settings
 from app.core.deps import ACCOUNT_LOCKED
+from app.core.domain_enums import LoaiLichSuKhoaTaiKhoan, LoaiThongBao
 from app.core.errors import AppError
+from app.modules.khieu_nai.models import LichSuKhoaTaiKhoan
 from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan, VaiTro
 from app.modules.tai_khoan.repository import TaiKhoanRepository
 from app.modules.tai_khoan.schemas import (
+    AdminCheTaiTaiKhoanRequest, AdminNguoiDungItemResponse, AdminNguoiDungListResponse,
     CapNhatHoSoRequest, DangKyRequest, DangNhapRequest, DoiMatKhauRequest, HoSoResponse,
     TokenResponse, TrinhDoResponse,
 )
+from app.modules.thong_bao.models import ThongBao
 
 logger = logging.getLogger(__name__)
 
@@ -184,3 +188,124 @@ class TaiKhoanService:
             self.db.rollback()
             logger.error("Không lưu được hồ sơ: %s", type(exc).__name__)
             raise AppError(503, "LOI_LUU_DU_LIEU", LOI_LUU)
+
+    def admin_danh_sach_nguoi_dung(
+        self,
+        *,
+        tu_khoa: str | None = None,
+        vai_tro: VaiTro | None = None,
+        trang_thai: TrangThaiTaiKhoan | None = None,
+        uy_tin_duoi_60: bool = False,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> AdminNguoiDungListResponse:
+        users, total = self.repo.admin_danh_sach_nguoi_dung(
+            tu_khoa=tu_khoa,
+            vai_tro=vai_tro,
+            trang_thai=trang_thai,
+            uy_tin_duoi_60=uy_tin_duoi_60,
+            page=page,
+            page_size=page_size,
+        )
+        items = [
+            AdminNguoiDungItemResponse(
+                id=u.id,
+                ten_hien_thi=u.ten_hien_thi,
+                email=u.email,
+                so_dien_thoai=u.so_dien_thoai,
+                vai_tro=u.vai_tro,
+                diem_uy_tin=u.diem_uy_tin if u.vai_tro == VaiTro.NGUOI_CHOI else None,
+                trang_thai=u.trang_thai,
+                khoa_den=u.khoa_den,
+                ngay_tao=u.ngay_tao,
+            )
+            for u in users
+        ]
+        return AdminNguoiDungListResponse(items=items, total=total, page=page, page_size=page_size)
+
+    def admin_che_tai_tai_khoan(
+        self, admin_id: int, user_id: int, data: AdminCheTaiTaiKhoanRequest
+    ) -> AdminNguoiDungItemResponse:
+        target = self.repo.tim_nguoi_dung_theo_id(user_id)
+        if target is None:
+            raise AppError(404, "KHONG_TIM_THAY", "Không tìm thấy tài khoản người dùng")
+        if target.id == admin_id or target.vai_tro == VaiTro.ADMIN:
+            raise AppError(400, "KHONG_HOP_LE", "Không thể áp dụng chế tài lên tài khoản Quản trị viên")
+
+        now = security.now_utc()
+        if data.hanh_dong == "MO_KHOA":
+            bi_khoa_uy_tin = target.vai_tro == VaiTro.NGUOI_CHOI and target.diem_uy_tin <= 0
+            if target.trang_thai == TrangThaiTaiKhoan.HOAT_DONG and not bi_khoa_uy_tin:
+                raise AppError(400, "TRANG_THAI_KHONG_HOP_LE", "Tài khoản đang hoạt động, không cần mở khóa")
+            target.trang_thai = TrangThaiTaiKhoan.HOAT_DONG
+            target.khoa_den = None
+            if bi_khoa_uy_tin:
+                target.diem_uy_tin = 1
+            loai_lich_su = LoaiLichSuKhoaTaiKhoan.MO_KHOA
+            ly_do_ghi = data.ly_do or "Mở khóa tài khoản"
+            tieu_de = "Tài khoản đã được mở khóa"
+            noi_dung = "Tài khoản của bạn đã được mở khóa và có thể đăng nhập lại bình thường."
+        else:
+            if target.trang_thai == TrangThaiTaiKhoan.TAM_KHOA and data.hanh_dong == "KHOA_VINH_VIEN":
+                raise AppError(
+                    400,
+                    "TRANG_THAI_KHONG_HOP_LE",
+                    "Không thể chuyển trực tiếp từ tạm khóa sang khóa vĩnh viễn. Vui lòng mở khóa trước.",
+                )
+            if target.trang_thai != TrangThaiTaiKhoan.HOAT_DONG:
+                raise AppError(
+                    400,
+                    "TRANG_THAI_KHONG_HOP_LE",
+                    "Chỉ có thể khóa tài khoản đang ở trạng thái hoạt động",
+                )
+            ly_do_ghi = data.ly_do
+            if data.hanh_dong == "TAM_KHOA_7_NGAY":
+                target.trang_thai = TrangThaiTaiKhoan.TAM_KHOA
+                target.khoa_den = now + timedelta(days=7)
+                loai_lich_su = LoaiLichSuKhoaTaiKhoan.TAM_KHOA
+                tieu_de = "Tài khoản bị tạm khóa 7 ngày"
+                noi_dung = f"Tài khoản của bạn bị tạm khóa 7 ngày. Lý do: {data.ly_do}"
+            elif data.hanh_dong == "TAM_KHOA_30_NGAY":
+                target.trang_thai = TrangThaiTaiKhoan.TAM_KHOA
+                target.khoa_den = now + timedelta(days=30)
+                loai_lich_su = LoaiLichSuKhoaTaiKhoan.TAM_KHOA
+                tieu_de = "Tài khoản bị tạm khóa 30 ngày"
+                noi_dung = f"Tài khoản của bạn bị tạm khóa 30 ngày. Lý do: {data.ly_do}"
+            else:  # KHOA_VINH_VIEN
+                target.trang_thai = TrangThaiTaiKhoan.KHOA_VINH_VIEN
+                target.khoa_den = None
+                loai_lich_su = LoaiLichSuKhoaTaiKhoan.KHOA_VINH_VIEN
+                tieu_de = "Tài khoản bị khóa vĩnh viễn"
+                noi_dung = f"Tài khoản của bạn đã bị khóa vĩnh viễn. Lý do: {data.ly_do}"
+
+        target.ngay_cap_nhat = now
+        self.db.add(
+            LichSuKhoaTaiKhoan(
+                id_nguoi_dung=target.id,
+                id_admin=admin_id,
+                loai=loai_lich_su,
+                ly_do=ly_do_ghi,
+                khoa_den=target.khoa_den,
+            )
+        )
+        self.db.add(
+            ThongBao(
+                id_nguoi_nhan=target.id,
+                loai=LoaiThongBao.KHOA_TAI_KHOAN,
+                tieu_de=tieu_de,
+                noi_dung=noi_dung,
+            )
+        )
+        self._luu()
+        self.db.refresh(target)
+        return AdminNguoiDungItemResponse(
+            id=target.id,
+            ten_hien_thi=target.ten_hien_thi,
+            email=target.email,
+            so_dien_thoai=target.so_dien_thoai,
+            vai_tro=target.vai_tro,
+            diem_uy_tin=target.diem_uy_tin if target.vai_tro == VaiTro.NGUOI_CHOI else None,
+            trang_thai=target.trang_thai,
+            khoa_den=target.khoa_den,
+            ngay_tao=target.ngay_tao,
+        )

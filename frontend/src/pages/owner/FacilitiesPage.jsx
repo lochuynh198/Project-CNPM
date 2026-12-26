@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Pencil, Plus, Save, Wrench } from 'lucide-react';
 import FacilityInfoFields from '../../components/facility/FacilityInfoFields';
+import FacilityLocationFields from '../../components/facility/FacilityLocationFields';
 import Badge from '../../components/ui/Badge';
 import FileUploader from '../../components/ui/FileUploader';
 import FormField from '../../components/ui/FormField';
 import MockDataNotice from '../../components/ui/MockDataNotice';
 import Modal from '../../components/ui/Modal';
-import { COURT_STATUS, COURT_TYPES, FACILITY_STATUS, MAX_UPLOAD_MB, PHOTO_TYPES } from '../../constants/facility';
+import { COURT_STATUS, COURT_TYPES, FACILITY_STATUS, MAX_UPLOAD_MB, PHOTO_TYPES, REVIEW_DAYS } from '../../constants/facility';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { FACILITY_IS_MOCK, facilityService } from '../../services/facilityService';
@@ -26,6 +27,7 @@ function InfoForm({ facility, onSave }) {
   const [form, setForm] = useState(facility);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const handleChange = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,13 +52,17 @@ function InfoForm({ facility, onSave }) {
   return (
     <form onSubmit={handleSubmit} noValidate className={`${cardClass} space-y-4`}>
       <h2 className="text-base font-bold text-slate-900">Thông tin cơ sở</h2>
-      <FacilityInfoFields form={form} errors={errors} onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))} />
+      <FacilityInfoFields form={form} errors={errors} onChange={handleChange} />
+      <div>
+        <h3 className="text-sm font-bold text-slate-900">Vị trí trên bản đồ</h3>
+        <FacilityLocationFields form={form} errors={errors} onChange={handleChange} />
+      </div>
       <FileUploader
         label="Ảnh thực tế cơ sở"
         accept={PHOTO_TYPES}
         maxSizeMb={MAX_UPLOAD_MB}
         files={form.anh}
-        onChange={(anh) => setForm((prev) => ({ ...prev, anh }))}
+        onChange={(anh) => handleChange({ anh })}
       />
       <div className="flex justify-end">
         <button type="submit" disabled={saving} className={primaryBtn}>
@@ -302,13 +308,16 @@ export default function FacilitiesPage() {
             <div className={`${cardClass} text-sm text-slate-700`}>
               <p>
                 {selected.trang_thai === 'CHO_DUYET'
-                  ? 'Hồ sơ đang chờ Quản trị viên duyệt. Bạn chỉnh sửa được thông tin và sân con sau khi hồ sơ được duyệt.'
+                  ? `Hồ sơ đang chờ Quản trị viên duyệt, dự kiến trong ${REVIEW_DAYS} ngày. Bạn chỉnh sửa được thông tin và sân con sau khi hồ sơ được duyệt.`
                   : 'Cơ sở này hiện không hoạt động nên chưa chỉnh sửa được.'}
               </p>
               {selected.ly_do_tu_choi ? (
                 <p className="mt-2">
                   <strong>Lý do:</strong> {selected.ly_do_tu_choi}
                 </p>
+              ) : null}
+              {selected.trang_thai === 'TU_CHOI' ? (
+                <p className="mt-2">Muốn nộp lại, bạn hãy đăng ký một hồ sơ mới.</p>
               ) : null}
             </div>
           )}

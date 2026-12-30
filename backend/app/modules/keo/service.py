@@ -1,22 +1,26 @@
 """Nghiệp vụ sàn ghép kèo (UC-12, UC-13, UC-14, BR-29, BR-32, BR-33, BR-36, SC-03)."""
+from datetime import date, time
+
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import security
 from app.core.domain_enums import (
-    KenhHoanTien, LoaiGiaoDich, LyDoHoanTien, LyDoUyTin, TacNhanHuyDatSan,
-    TacNhanHuyKeo, TrangThaiDatSan, TrangThaiGiaoDich, TrangThaiHoanTien,
-    TrangThaiKeo, TrangThaiThanhVienKeo,
+    KenhHoanTien, LoaiDoiTuongThongBao, LoaiGiaoDich, LoaiThongBao, LyDoHoanTien,
+    LyDoUyTin, TacNhanHuyDatSan, TacNhanHuyKeo, TrangThaiDatSan, TrangThaiGiaoDich,
+    TrangThaiHoanTien, TrangThaiKeo, TrangThaiThanhVienKeo,
 )
 from app.core.errors import AppError
+from app.modules.co_so.models import CoSoSan, SanCon
 from app.modules.dat_san.models import DatSan, GiaoDich, HoanTien, KhungGioDat
 from app.modules.keo.models import Keo, ThanhVienKeo
 from app.modules.keo.repository import KeoRepository
 from app.modules.keo.schemas import (
-    KeoChiTietResponse, KeoResponse, RutKeoResponse, TaoKeoRequest,
+    HuyKeoRequest, KeoChiTietResponse, KeoResponse, RutKeoResponse, TaoKeoRequest,
     ThanhVienKeoItem, XacNhanTiepTucRequest,
 )
 from app.modules.tai_khoan.models import NguoiDung, TrinhDo
+from app.modules.thong_bao.models import ThongBao
 from app.modules.uy_tin import rules as uy_tin_rules
 from app.modules.uy_tin.service import UyTinService
 
@@ -27,13 +31,33 @@ class KeoService:
         self.repo = KeoRepository(db)
         self.uy_tin_service = UyTinService(db)
 
-    def _to_response(self, keo: Keo) -> KeoResponse:
+    def _to_response(
+        self,
+        keo: Keo,
+        *,
+        san_info: tuple[DatSan, SanCon, CoSoSan] | None = None,
+        nguoi_tao: NguoiDung | None = None,
+    ) -> KeoResponse:
+        if san_info is None:
+            san_info = self.repo.lay_thong_tin_san_cho_keo([keo.id_dat_san]).get(keo.id_dat_san)
+        if nguoi_tao is None:
+            nguoi_tao = self.db.get(NguoiDung, keo.id_nguoi_tao)
+
+        ds, sc, cs = san_info if san_info is not None else (None, None, None)
         so_nguoi = self.repo.dem_thanh_vien_tham_gia(keo.id)
         return KeoResponse(
             id=keo.id,
             id_dat_san=keo.id_dat_san,
             id_nguoi_tao=keo.id_nguoi_tao,
+            ten_nguoi_tao=nguoi_tao.ten_hien_thi if nguoi_tao else None,
+            diem_uy_tin_nguoi_tao=nguoi_tao.diem_uy_tin if nguoi_tao else None,
             ma_trinh_do=keo.ma_trinh_do,
+            ten_co_so=cs.ten if cs else None,
+            dia_chi=cs.dia_chi if cs else None,
+            quan_huyen=cs.quan_huyen if cs else None,
+            ten_san_con=sc.ten if sc else None,
+            bat_dau=ds.bat_dau if ds else None,
+            ket_thuc=ds.ket_thuc if ds else None,
             tom_tat=keo.tom_tat,
             luu_y_tham_gia=keo.luu_y_tham_gia,
             tong_so_nguoi=keo.tong_so_nguoi,
@@ -46,11 +70,40 @@ class KeoService:
             ngay_tao=keo.ngay_tao,
         )
 
+    def _to_response_list(self, ds_keo: list[Keo]) -> list[KeoResponse]:
+        if not ds_keo:
+            return []
+        san_map = self.repo.lay_thong_tin_san_cho_keo([k.id_dat_san for k in ds_keo])
+        user_map = self.repo.lay_nguoi_dung_map([k.id_nguoi_tao for k in ds_keo])
+        return [
+            self._to_response(
+                k,
+                san_info=san_map.get(k.id_dat_san),
+                nguoi_tao=user_map.get(k.id_nguoi_tao),
+            )
+            for k in ds_keo
+        ]
+
     def _to_detail(self, keo: Keo) -> KeoChiTietResponse:
         base = self._to_response(keo)
+        tv_rows = self.repo.danh_sach_thanh_vien(keo.id)
+        user_map = self.repo.lay_nguoi_dung_map([tv.id_nguoi_choi for tv in tv_rows])
         members = [
-            ThanhVienKeoItem.model_validate(tv)
-            for tv in self.repo.danh_sach_thanh_vien(keo.id)
+            ThanhVienKeoItem(
+                id_nguoi_choi=tv.id_nguoi_choi,
+                ten_hien_thi=user_map[tv.id_nguoi_choi].ten_hien_thi
+                if tv.id_nguoi_choi in user_map
+                else None,
+                diem_uy_tin=user_map[tv.id_nguoi_choi].diem_uy_tin
+                if tv.id_nguoi_choi in user_map
+                else None,
+                trang_thai=tv.trang_thai,
+                xac_nhan_tiep_tuc=tv.xac_nhan_tiep_tuc,
+                diem_danh=tv.diem_danh,
+                thoi_diem_tham_gia=tv.thoi_diem_tham_gia,
+                thoi_diem_rut=tv.thoi_diem_rut,
+            )
+            for tv in tv_rows
         ]
         return KeoChiTietResponse(**base.model_dump(), thanh_vien=members)
 
@@ -59,9 +112,31 @@ class KeoService:
         *,
         trang_thai: TrangThaiKeo | None = None,
         ma_trinh_do: int | None = None,
+        quan_huyen: str | None = None,
+        ngay: date | None = None,
+        gio_tu: time | None = None,
+        gio_den: time | None = None,
+        chi_phi_toi_da: int | None = None,
     ) -> list[KeoResponse]:
-        ds = self.repo.danh_sach(trang_thai=trang_thai, ma_trinh_do=ma_trinh_do)
-        return [self._to_response(k) for k in ds]
+        ds = self.repo.danh_sach(
+            trang_thai=trang_thai,
+            ma_trinh_do=ma_trinh_do,
+            quan_huyen=quan_huyen,
+            ngay=ngay,
+            gio_tu=gio_tu,
+            gio_den=gio_den,
+            chi_phi_toi_da=chi_phi_toi_da,
+        )
+        return self._to_response_list(ds)
+
+    def danh_sach_keo_cua_toi(
+        self,
+        user: NguoiDung,
+        *,
+        trang_thai: TrangThaiKeo | None = None,
+    ) -> list[KeoResponse]:
+        ds = self.repo.danh_sach_da_tham_gia(user.id, trang_thai=trang_thai)
+        return self._to_response_list(ds)
 
     def chi_tiet_keo(self, id_keo: int) -> KeoChiTietResponse:
         keo = self.repo.tim_theo_id(id_keo)
@@ -118,7 +193,6 @@ class KeoService:
             )
         )
         self.db.flush()
-        # Tự động thêm chủ kèo vào danh sách thành viên (PA03)
         self.repo.them_thanh_vien(
             ThanhVienKeo(
                 id_keo=keo.id,
@@ -130,9 +204,53 @@ class KeoService:
         self.db.refresh(keo)
         return self._to_detail(keo)
 
+    # UC-12 (8a): Chủ kèo hủy bài đăng ghép kèo (đơn đặt sân riêng của chủ kèo vẫn giữ nguyên)
+    def huy_keo(
+        self, user: NguoiDung, id_keo: int, data: HuyKeoRequest | None = None
+    ) -> KeoChiTietResponse:
+        keo = self.repo.tim_theo_id_de_cap_nhat(id_keo)
+        if keo is None:
+            raise AppError(404, "KHONG_TIM_THAY_KEO", "Không tìm thấy kèo ghép trận.")
+        if keo.id_nguoi_tao != user.id:
+            raise AppError(403, "KHONG_PHAI_CHU_KEO", "Chỉ chủ kèo mới được hủy kèo này.")
+        if keo.trang_thai not in (TrangThaiKeo.DANG_TUYEN, TrangThaiKeo.DA_DU_NGUOI):
+            raise AppError(400, "KHONG_THE_HUY_KEO", "Không thể hủy kèo ở trạng thái hiện tại.")
+
+        now = security.now_utc()
+        dat_san = self.db.get(DatSan, keo.id_dat_san)
+        if dat_san is not None and dat_san.bat_dau <= now:
+            raise AppError(
+                400, "TRAN_DA_BAT_DAU", "Không thể hủy kèo sau khi trận đấu đã bắt đầu."
+            )
+
+        keo.trang_thai = TrangThaiKeo.DA_HUY
+        keo.huy_boi = TacNhanHuyKeo.CHU_KEO
+        keo.thoi_diem_huy = now
+
+        ly_do = data.ly_do.strip() if (data and data.ly_do) else None
+        noi_dung = (
+            f"Chủ kèo {user.ten_hien_thi} đã hủy bài đăng ghép kèo #{keo.id}."
+            + (f" Lý do: {ly_do}" if ly_do else "")
+        )
+        for tv in self.repo.danh_sach_thanh_vien(keo.id):
+            if tv.trang_thai == TrangThaiThanhVienKeo.THAM_GIA and tv.id_nguoi_choi != user.id:
+                self.repo.them_thong_bao(
+                    ThongBao(
+                        id_nguoi_nhan=tv.id_nguoi_choi,
+                        loai=LoaiThongBao.KEO,
+                        doi_tuong_loai=LoaiDoiTuongThongBao.KEO,
+                        id_doi_tuong=keo.id,
+                        tieu_de=f"Kèo #{keo.id} đã bị chủ kèo hủy",
+                        noi_dung=noi_dung,
+                    )
+                )
+
+        self.db.commit()
+        self.db.refresh(keo)
+        return self._to_detail(keo)
+
     def _kiem_tra_trung_lich(self, user_id: int, dat_san: DatSan, exclude_keo_id: int) -> None:
         """BR-32: Chặn tham gia kèo nếu người chơi đã có đơn đặt sân hoặc kèo khác trùng giờ."""
-        # 1. Trùng với đơn đặt sân riêng đang hoạt động
         trung_don = self.db.scalar(
             select(DatSan.id).where(
                 DatSan.id_nguoi_dat == user_id,
@@ -149,7 +267,6 @@ class KeoService:
         if trung_don is not None:
             raise AppError(409, "TRUNG_LICH", "Bạn đã có đơn đặt sân khác trùng khung giờ này.")
 
-        # 2. Trùng với kèo khác đang tham gia
         trung_keo = self.db.scalar(
             select(Keo.id)
             .join(ThanhVienKeo, ThanhVienKeo.id_keo == Keo.id)
@@ -220,8 +337,25 @@ class KeoService:
             )
         self.db.flush()
 
-        if self.repo.dem_thanh_vien_tham_gia(id_keo) >= keo.tong_so_nguoi:
+        so_nguoi_moi = self.repo.dem_thanh_vien_tham_gia(id_keo)
+        if so_nguoi_moi >= keo.tong_so_nguoi:
             keo.trang_thai = TrangThaiKeo.DA_DU_NGUOI
+
+        # Thông báo cho chủ kèo khi có người tham gia
+        if keo.id_nguoi_tao != user.id:
+            self.repo.them_thong_bao(
+                ThongBao(
+                    id_nguoi_nhan=keo.id_nguoi_tao,
+                    loai=LoaiThongBao.KEO,
+                    doi_tuong_loai=LoaiDoiTuongThongBao.KEO,
+                    id_doi_tuong=keo.id,
+                    tieu_de=f"{user.ten_hien_thi} đã tham gia kèo #{keo.id}",
+                    noi_dung=(
+                        f"Người chơi {user.ten_hien_thi} (uy tín {user.diem_uy_tin}) vừa tham gia kèo. "
+                        f"Hiện có {so_nguoi_moi}/{keo.tong_so_nguoi} người."
+                    ),
+                )
+            )
 
         self.db.commit()
         self.db.refresh(keo)
@@ -265,6 +399,18 @@ class KeoService:
                 user, LyDoUyTin.RUT_KEO_SAT_GIO, delta, id_keo=keo.id
             )
             bi_tru = record is not None
+
+        # Thông báo cho chủ kèo khi có thành viên rút
+        self.repo.them_thong_bao(
+            ThongBao(
+                id_nguoi_nhan=keo.id_nguoi_tao,
+                loai=LoaiThongBao.KEO,
+                doi_tuong_loai=LoaiDoiTuongThongBao.KEO,
+                id_doi_tuong=keo.id,
+                tieu_de=f"{user.ten_hien_thi} đã rút khỏi kèo #{keo.id}",
+                noi_dung=f"Thành viên {user.ten_hien_thi} vừa rút khỏi kèo của bạn.",
+            )
+        )
 
         self.db.commit()
         msg = (
@@ -312,7 +458,6 @@ class KeoService:
             keo.huy_boi = TacNhanHuyKeo.HE_THONG
             keo.thoi_diem_huy = now
 
-            # Hủy đồng bộ đơn đặt sân, giải phóng khung giờ và tạo lệnh hoàn cọc cho chủ kèo
             if dat_san.trang_thai != TrangThaiDatSan.DA_HUY:
                 dat_san.trang_thai = TrangThaiDatSan.DA_HUY
                 dat_san.huy_boi = TacNhanHuyDatSan.HE_THONG

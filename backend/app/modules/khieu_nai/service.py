@@ -1,7 +1,10 @@
 """Nghiệp vụ gửi khiếu nại (UC-16) và tiếp nhận/xử lý khiếu nại Admin (UC-28)."""
 import secrets
 from datetime import timedelta
+from pathlib import Path
 
+from fastapi import UploadFile
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import security
@@ -21,6 +24,13 @@ from app.modules.thong_bao.models import ThongBao
 from app.modules.uy_tin.service import UyTinService
 
 HAN_KHANG_NGHI = timedelta(days=7)
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB theo UC-16
+ALLOWED_CONTENT_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+PRIVATE_UPLOAD_DIR = Path(__file__).resolve().parents[3] / "private" / "khieu-nai"
 
 
 def _sinh_ma_ticket() -> str:
@@ -35,12 +45,19 @@ class KhieuNaiService:
         self.repo = KhieuNaiRepository(db)
         self.uy_tin_service = UyTinService(db)
 
-    def _to_response(self, kn: KhieuNai) -> KhieuNaiResponse:
+    def _to_response(
+        self, kn: KhieuNai, *, nguoi_gui: NguoiDung | None = None
+    ) -> KhieuNaiResponse:
         anh = self.repo.lay_anh(kn.id)
+        if nguoi_gui is None:
+            nguoi_gui = self.db.get(NguoiDung, kn.id_nguoi_gui)
         return KhieuNaiResponse(
             id=kn.id,
             ma_ticket=kn.ma_ticket,
             id_nguoi_gui=kn.id_nguoi_gui,
+            ten_nguoi_gui=nguoi_gui.ten_hien_thi if nguoi_gui else None,
+            email_nguoi_gui=nguoi_gui.email if nguoi_gui else None,
+            so_dien_thoai_nguoi_gui=nguoi_gui.so_dien_thoai if nguoi_gui else None,
             id_dat_san=kn.id_dat_san,
             id_admin_xu_ly=kn.id_admin_xu_ly,
             loai=kn.loai,
@@ -55,6 +72,37 @@ class KhieuNaiService:
             ngay_tao=kn.ngay_tao,
             anh_bang_chung=anh,
         )
+
+    def _to_response_list(self, ds: list[KhieuNai]) -> list[KhieuNaiResponse]:
+        if not ds:
+            return []
+        user_ids = {kn.id_nguoi_gui for kn in ds}
+        users = {
+            u.id: u for u in self.db.scalars(select(NguoiDung).where(NguoiDung.id.in_(user_ids)))
+        }
+        return [self._to_response(kn, nguoi_gui=users.get(kn.id_nguoi_gui)) for kn in ds]
+
+    def tai_anh_bang_chung(self, file: UploadFile) -> str:
+        ext = ALLOWED_CONTENT_TYPES.get((file.content_type or "").lower())
+        if ext is None:
+            raise AppError(
+                422,
+                "DINH_DANG_KHONG_HOP_LE",
+                "Kích thước tệp vượt quá 5MB hoặc định dạng không hỗ trợ (chỉ PNG, JPG, WebP).",
+            )
+        content = file.file.read(MAX_IMAGE_BYTES + 1)
+        if not content:
+            raise AppError(422, "TEP_RONG", "Tệp ảnh không được để trống.")
+        if len(content) > MAX_IMAGE_BYTES:
+            raise AppError(
+                422,
+                "TEP_QUA_LON",
+                "Kích thước tệp vượt quá 5MB hoặc định dạng không hỗ trợ.",
+            )
+        PRIVATE_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        filename = f"{security.now_utc().strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(6)}{ext}"
+        (PRIVATE_UPLOAD_DIR / filename).write_bytes(content)
+        return f"private/khieu-nai/{filename}"
 
     # UC-16: Người chơi gửi khiếu nại
     def gui_khieu_nai(self, user: NguoiDung, data: TaoKhieuNaiRequest) -> KhieuNaiResponse:
@@ -109,13 +157,13 @@ class KhieuNaiService:
         return self._to_response(kn)
 
     def danh_sach_cua_toi(self, user: NguoiDung) -> list[KhieuNaiResponse]:
-        return [self._to_response(kn) for kn in self.repo.danh_sach_theo_nguoi_gui(user.id)]
+        return self._to_response_list(self.repo.danh_sach_theo_nguoi_gui(user.id))
 
     # UC-28: Admin xem Kanban khiếu nại
     def danh_sach_kanban(
         self, trang_thai: TrangThaiKhieuNai | None = None
     ) -> list[KhieuNaiResponse]:
-        return [self._to_response(kn) for kn in self.repo.danh_sach_kanban(trang_thai)]
+        return self._to_response_list(self.repo.danh_sach_kanban(trang_thai))
 
     # UC-28: Admin tiếp nhận xử lý
     def tiep_nhan(self, admin: NguoiDung, id_khieu_nai: int) -> KhieuNaiResponse:

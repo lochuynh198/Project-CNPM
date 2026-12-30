@@ -19,6 +19,12 @@ class TaoKeoRequest(BaseModel):
     luu_y_tham_gia: str | None = None
 
 
+class HuyKeoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ly_do: str | None = Field(default=None, max_length=500)
+
+
 class XacNhanTiepTucRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -29,6 +35,8 @@ class ThanhVienKeoItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id_nguoi_choi: int
+    ten_hien_thi: str | None = None
+    diem_uy_tin: int | None = None
     trang_thai: TrangThaiThanhVienKeo
     xac_nhan_tiep_tuc: bool | None
     diem_danh: DiemDanh | None
@@ -42,7 +50,15 @@ class KeoResponse(BaseModel):
     id: int
     id_dat_san: int
     id_nguoi_tao: int
+    ten_nguoi_tao: str | None = None
+    diem_uy_tin_nguoi_tao: int | None = None
     ma_trinh_do: int
+    ten_co_so: str | None = None
+    dia_chi: str | None = None
+    quan_huyen: str | None = None
+    ten_san_con: str | None = None
+    bat_dau: datetime | None = None
+    ket_thuc: datetime | None = None
     tom_tat: str | None
     luu_y_tham_gia: str | None
     tong_so_nguoi: int

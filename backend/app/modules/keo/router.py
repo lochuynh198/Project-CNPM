@@ -1,4 +1,6 @@
 """Controller cho sàn ghép kèo (UC-12, UC-13, UC-14)."""
+from datetime import date, time
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -6,7 +8,8 @@ from app.core.database import get_db
 from app.core.deps import require_roles
 from app.core.domain_enums import TrangThaiKeo
 from app.modules.keo.schemas import (
-    KeoChiTietResponse, KeoResponse, RutKeoResponse, TaoKeoRequest, XacNhanTiepTucRequest,
+    HuyKeoRequest, KeoChiTietResponse, KeoResponse, RutKeoResponse, TaoKeoRequest,
+    XacNhanTiepTucRequest,
 )
 from app.modules.keo.service import KeoService
 from app.modules.tai_khoan.models import NguoiDung, VaiTro
@@ -24,9 +27,31 @@ def get_service(db: Session = Depends(get_db)) -> KeoService:
 def danh_sach_keo(
     trang_thai: TrangThaiKeo | None = Query(default=None),
     ma_trinh_do: int | None = Query(default=None, ge=1, le=14),
+    quan_huyen: str | None = Query(default=None, max_length=100),
+    ngay: date | None = Query(default=None),
+    gio_tu: time | None = Query(default=None),
+    gio_den: time | None = Query(default=None),
+    chi_phi_toi_da: int | None = Query(default=None, ge=0),
     service: KeoService = Depends(get_service),
 ):
-    return service.danh_sach_keo(trang_thai=trang_thai, ma_trinh_do=ma_trinh_do)
+    return service.danh_sach_keo(
+        trang_thai=trang_thai,
+        ma_trinh_do=ma_trinh_do,
+        quan_huyen=quan_huyen,
+        ngay=ngay,
+        gio_tu=gio_tu,
+        gio_den=gio_den,
+        chi_phi_toi_da=chi_phi_toi_da,
+    )
+
+
+@router.get("/cua-toi", response_model=list[KeoResponse], tags=["UC-14"])
+def danh_sach_keo_cua_toi(
+    trang_thai: TrangThaiKeo | None = Query(default=None),
+    user: NguoiDung = Depends(nguoi_choi_only),
+    service: KeoService = Depends(get_service),
+):
+    return service.danh_sach_keo_cua_toi(user, trang_thai=trang_thai)
 
 
 @router.get("/{id_keo}", response_model=KeoChiTietResponse, tags=["UC-12", "UC-13"])
@@ -41,6 +66,16 @@ def tao_keo(
     service: KeoService = Depends(get_service),
 ):
     return service.tao_keo(user, data)
+
+
+@router.post("/{id_keo}/huy", response_model=KeoChiTietResponse, tags=["UC-12"])
+def huy_keo(
+    id_keo: int,
+    data: HuyKeoRequest | None = None,
+    user: NguoiDung = Depends(nguoi_choi_only),
+    service: KeoService = Depends(get_service),
+):
+    return service.huy_keo(user, id_keo, data)
 
 
 @router.post("/{id_keo}/tham-gia", response_model=KeoChiTietResponse, tags=["UC-13"])

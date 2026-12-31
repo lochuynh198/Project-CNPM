@@ -4,7 +4,10 @@ from fastapi.middleware.cors import CORSMiddleware
 import app.models  # noqa: F401
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
+from app.modules.keo.router import router as keo_router
+from app.modules.khieu_nai.router import router as khieu_nai_router
 from app.modules.tai_khoan.router import router as tai_khoan_router
+from app.modules.uy_tin.router import router as uy_tin_router
 
 
 def create_app() -> FastAPI:
@@ -18,6 +21,9 @@ def create_app() -> FastAPI:
     )
     register_error_handlers(app)
     app.include_router(tai_khoan_router)
+    app.include_router(keo_router)
+    app.include_router(uy_tin_router)
+    app.include_router(khieu_nai_router)
     return app
 
 

@@ -89,6 +89,9 @@ class CoSoDetailResponse(BaseModel):
 class ChuSanCoSoResponse(BaseModel):
     id: int
     id_chu_san: int
+    ten_chu_san: str | None = None
+    sdt_chu_san: str | None = None
+    email_chu_san: str | None = None
     ten: str
     dia_chi: str
     quan_huyen: str
@@ -108,6 +111,14 @@ class ChuSanCoSoResponse(BaseModel):
     san_con: list[SanConResponse] = []
 
 
+def _check_half_hour_time(value: time, field_label: str = "Giờ") -> time:
+    if value.tzinfo is not None:
+        raise ValueError(f"{field_label} không được chứa múi giờ")
+    if value.second != 0 or value.microsecond != 0 or value.minute not in (0, 30):
+        raise ValueError(f"{field_label} phải theo bước 30 phút (phút là 00 hoặc 30)")
+    return value
+
+
 class _CoSoThongTinBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -118,8 +129,8 @@ class _CoSoThongTinBase(BaseModel):
     mo_ta: str | None = None
     gio_mo: time = time(5, 0)
     gio_dong: time = time(22, 0)
-    tien_ich_ids: list[int] = []
-    anh_duong_dan: list[str] = []
+    tien_ich_ids: list[int] | None = None
+    anh_duong_dan: list[str] | None = None
 
     @field_validator("ten", "dia_chi", "quan_huyen")
     @classmethod
@@ -144,6 +155,36 @@ class _CoSoThongTinBase(BaseModel):
         cleaned = value.strip()
         return cleaned or None
 
+    @field_validator("gio_mo", "gio_dong")
+    @classmethod
+    def validate_time_step(cls, value: time) -> time:
+        return _check_half_hour_time(value, "Giờ mở/đóng cửa")
+
+    @field_validator("tien_ich_ids")
+    @classmethod
+    def validate_tien_ich_ids(cls, value: list[int] | None) -> list[int] | None:
+        if value is None:
+            return None
+        for tid in value:
+            if tid < 1 or tid > 32767:
+                raise ValueError("Mã tiện ích không hợp lệ")
+        return value
+
+    @field_validator("anh_duong_dan")
+    @classmethod
+    def validate_anh_duong_dan(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned_list: list[str] = []
+        for path in value:
+            cleaned = path.strip()
+            if not cleaned:
+                raise ValueError("Đường dẫn ảnh không được để trống")
+            if len(cleaned) > 300:
+                raise ValueError("Đường dẫn ảnh tối đa 300 ký tự")
+            cleaned_list.append(cleaned)
+        return cleaned_list
+
     @model_validator(mode="after")
     def validate_gio(self):
         if self.gio_mo < time(5, 0) or self.gio_dong > time(22, 0):
@@ -158,6 +199,7 @@ class DangKyCoSoRequest(_CoSoThongTinBase):
     kinh_do: Decimal = Field(ge=Decimal("-180"), le=Decimal("180"))
     duong_dan_gpkd: str = Field(min_length=1, max_length=300)
     so_san_con: int = Field(ge=1, le=100)
+    tien_ich_ids: list[int] = []
     anh_duong_dan: list[str] = Field(min_length=1)
 
     @field_validator("duong_dan_gpkd")
@@ -170,7 +212,8 @@ class DangKyCoSoRequest(_CoSoThongTinBase):
 
 
 class CapNhatCoSoRequest(_CoSoThongTinBase):
-    pass
+    vi_do: Decimal | None = Field(default=None, ge=Decimal("-90"), le=Decimal("90"))
+    kinh_do: Decimal | None = Field(default=None, ge=Decimal("-180"), le=Decimal("180"))
 
 
 class SanConRequest(BaseModel):
@@ -232,8 +275,13 @@ class BangGiaRequest(BaseModel):
     loai_ngay: LoaiNgay
     gio_bat_dau: time
     gio_ket_thuc: time
-    don_gia_co_ban: int = Field(gt=0)
-    he_so_gia: Decimal = Field(default=Decimal("1.00"), gt=Decimal("0"))
+    don_gia_co_ban: int = Field(gt=0, le=1_000_000_000)
+    he_so_gia: Decimal = Field(default=Decimal("1.00"), gt=Decimal("0"), le=Decimal("99.99"))
+
+    @field_validator("gio_bat_dau", "gio_ket_thuc")
+    @classmethod
+    def validate_half_hour(cls, value: time) -> time:
+        return _check_half_hour_time(value, "Khung giờ bảng giá")
 
     @field_validator("don_gia_co_ban")
     @classmethod
@@ -249,4 +297,9 @@ class BangGiaRequest(BaseModel):
         if self.gio_bat_dau >= self.gio_ket_thuc:
             raise ValueError("Giờ kết thúc phải sau giờ bắt đầu")
         return self
+
+
+class UploadResponse(BaseModel):
+    duong_dan: str
+    ten_tep: str
 

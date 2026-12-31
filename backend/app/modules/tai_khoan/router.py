@@ -1,5 +1,5 @@
 """Tầng Controller: chỉ nhận request và gọi Service."""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -69,7 +69,7 @@ def admin_danh_sach_nguoi_dung(
     vai_tro: VaiTro | None = Query(default=None),
     trang_thai: TrangThaiTaiKhoan | None = Query(default=None),
     uy_tin_duoi_60: bool = Query(default=False),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=20, ge=1, le=50),
     _: NguoiDung = Depends(admin_only),
     service: TaiKhoanService = Depends(get_service),
@@ -84,14 +84,27 @@ def admin_danh_sach_nguoi_dung(
     )
 
 
+@router.get(
+    "/admin/nguoi-dung/{user_id}",
+    response_model=s.AdminNguoiDungDetailResponse,
+    tags=["UC-26"],
+)
+def admin_chi_tiet_nguoi_dung(
+    user_id: int = Path(ge=1, le=9_223_372_036_854_775_807),
+    _: NguoiDung = Depends(admin_only),
+    service: TaiKhoanService = Depends(get_service),
+):
+    return service.admin_chi_tiet_nguoi_dung(user_id)
+
+
 @router.patch(
     "/admin/nguoi-dung/{user_id}/trang-thai",
     response_model=s.AdminNguoiDungItemResponse,
     tags=["UC-26"],
 )
 def admin_che_tai_tai_khoan(
-    user_id: int,
     data: s.AdminCheTaiTaiKhoanRequest,
+    user_id: int = Path(ge=1, le=9_223_372_036_854_775_807),
     admin: NguoiDung = Depends(admin_only),
     service: TaiKhoanService = Depends(get_service),
 ):

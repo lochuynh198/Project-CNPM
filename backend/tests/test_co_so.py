@@ -15,7 +15,7 @@ from app.modules.co_so.models import (
 )
 from app.modules.dat_san.models import DatSan
 from app.modules.khieu_nai.models import LichSuKhoaTaiKhoan
-from app.modules.tai_khoan.models import NguoiDung, VaiTro
+from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan, VaiTro
 
 
 def _seed_sample_courts(db):
@@ -161,6 +161,20 @@ def test_tim_kiem_co_so_va_bo_loc(client, db):
     assert [i["id"] for i in r_ti.json()["items"]] == [cs1.id]
 
 
+    # Tìm từ khóa "%" không được trả về tất cả sân
+    r_pct = client.get("/api/co-so", params={"tu_khoa": "%"})
+    assert r_pct.status_code == 200
+    assert r_pct.json()["total"] == 0
+
+    # Sắp xếp gần nhất theo vi_do, kinh_do (gần cs2 hơn -> cs2 đứng trước)
+    r_near = client.get("/api/co-so", params={"vi_do": 10.8012, "kinh_do": 106.7115})
+    assert r_near.status_code == 200
+    assert [i["id"] for i in r_near.json()["items"]] == [cs2.id, cs1.id]
+
+    # Giờ có múi giờ Z -> 422
+    assert client.get("/api/co-so", params={"khung_gio": "06:00Z"}).status_code == 422
+
+
 def test_tim_kiem_gia_tu_lon_hon_gia_den(client):
     r = client.get("/api/co-so", params={"gia_tu": 100000, "gia_den": 50000})
     assert r.status_code == 422
@@ -279,6 +293,40 @@ def test_chu_san_quan_ly_co_so_va_san_con_uc17(client, db):
     assert r_upd.json()["ten"] == "Sân Cầu Lông Phú Thọ Mới"
     assert len(r_upd.json()["anh"]) == 1
 
+    # PATCH không gửi tien_ich_ids / anh_duong_dan -> giữ nguyên ảnh và tiện ích cũ + cập nhật vị trí
+    r_upd_keep = client.patch(
+        f"/api/chu-san/co-so/{cs1.id}",
+        headers=headers,
+        json={
+            "ten": "Sân Cầu Lông Phú Thọ Mới",
+            "dia_chi": "215 Lý Thường Kiệt",
+            "quan_huyen": "Quận 11",
+            "gio_mo": "05:30",
+            "gio_dong": "21:30",
+            "vi_do": "10.770000",
+            "kinh_do": "106.660000",
+        },
+    )
+    assert r_upd_keep.status_code == 200
+    assert len(r_upd_keep.json()["anh"]) == 1
+    assert len(r_upd_keep.json()["tien_ich"]) == 1
+    assert float(r_upd_keep.json()["vi_do"]) == 10.77
+
+    # Chủ sân khác thao tác -> 403 Forbidden
+    other_owner = _tao_chu_san(db, email="other@gmail.com", sdt="0907776655")
+    r_403 = client.patch(
+        f"/api/chu-san/co-so/{cs1.id}",
+        headers=_auth_headers(other_owner),
+        json={
+            "ten": "Hack",
+            "dia_chi": "123",
+            "quan_huyen": "Quận 1",
+            "gio_mo": "06:00",
+            "gio_dong": "21:00",
+        },
+    )
+    assert r_403.status_code == 403
+
     # Thêm sân con mới & kiểm tra trùng tên
     r_add = client.post(
         f"/api/chu-san/co-so/{cs1.id}/san-con",
@@ -378,6 +426,7 @@ def test_admin_duyet_co_so_uc25(client, db):
     r_list = client.get("/api/admin/co-so", headers=headers, params={"trang_thai": "CHO_DUYET"})
     assert r_list.status_code == 200
     assert [i["id"] for i in r_list.json()["items"]] == [cs_cho_duyet.id]
+    assert r_list.json()["items"][0]["email_chu_san"] == "chusan@gmail.com"
 
     # Từ chối thiếu lý do -> 422
     r_no_reason = client.patch(
@@ -491,6 +540,27 @@ def test_admin_quan_ly_nguoi_dung_uc26(client, db):
     assert r_unlock_zero.status_code == 200
     assert r_unlock_zero.json()["diem_uy_tin"] == 1
 
+    # Tài khoản TAM_KHOA đã hết hạn khoa_den -> cho phép khóa lại
+    p_expired = NguoiDung(
+        email="exp@gmail.com",
+        ten_hien_thi="ExpiredLock",
+        so_dien_thoai="0901110004",
+        vai_tro=VaiTro.NGUOI_CHOI,
+        trang_thai=TrangThaiTaiKhoan.TAM_KHOA,
+        khoa_den=datetime.now(timezone.utc) - timedelta(hours=1),
+        mat_khau_hash=hash_password("Aa123456"),
+    )
+    db.add(p_expired)
+    db.commit()
+    db.refresh(p_expired)
+    r_relock = client.patch(
+        f"/api/admin/nguoi-dung/{p_expired.id}/trang-thai",
+        headers=headers,
+        json={"hanh_dong": "TAM_KHOA_7_NGAY", "ly_do": "Tái phạm"},
+    )
+    assert r_relock.status_code == 200
+    assert r_relock.json()["trang_thai"] == "TAM_KHOA"
+
     # Không cho tự khóa Admin
     r_self = client.patch(
         f"/api/admin/nguoi-dung/{admin.id}/trang-thai",
@@ -558,4 +628,49 @@ def test_chu_san_cau_hinh_bang_gia_uc18(client, db):
     assert client.delete(f"/api/chu-san/co-so/{cs1.id}/bang-gia/{new_bg_id}", headers=headers).status_code == 204
     closed_bg = db.get(BangGia, new_bg_id)
     assert closed_bg is not None and closed_bg.hieu_luc_den is not None
+
+
+def test_chu_san_upload_anh_va_gpkd(client, db):
+    chu_san = _tao_chu_san(db, email="upload_owner@gmail.com", sdt="0906665544")
+    headers = _auth_headers(chu_san)
+
+    r_gpkd = client.post(
+        "/api/chu-san/upload",
+        headers=headers,
+        data={"loai": "gpkd"},
+        files={"file": ("gpkd.pdf", b"%PDF-1.4 sample", "application/pdf")},
+    )
+    assert r_gpkd.status_code == 200
+    assert r_gpkd.json()["duong_dan"].startswith("/uploads/gpkd/")
+
+    r_bad = client.post(
+        "/api/chu-san/upload",
+        headers=headers,
+        data={"loai": "anh_san"},
+        files={"file": ("doc.pdf", b"%PDF-1.4", "application/pdf")},
+    )
+    assert r_bad.status_code == 422
+
+
+def test_admin_chi_tiet_nguoi_dung_uc26(client, db):
+    admin = _tao_admin(db)
+    player = NguoiDung(
+        email="detail@gmail.com",
+        ten_hien_thi="DetailUser",
+        so_dien_thoai="0901110099",
+        vai_tro=VaiTro.NGUOI_CHOI,
+        mat_khau_hash=hash_password("Aa123456"),
+    )
+    db.add(player)
+    db.commit()
+    db.refresh(player)
+
+    r = client.get(f"/api/admin/nguoi-dung/{player.id}", headers=_auth_headers(admin))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["email"] == "detail@gmail.com"
+    assert "lich_su_uy_tin" in body
+    assert "lich_su_dat_san" in body
+    assert "lich_su_keo" in body
+    assert "lich_su_khoa" in body
 

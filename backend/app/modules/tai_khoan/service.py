@@ -14,9 +14,9 @@ from app.modules.khieu_nai.models import LichSuKhoaTaiKhoan
 from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan, VaiTro
 from app.modules.tai_khoan.repository import TaiKhoanRepository
 from app.modules.tai_khoan.schemas import (
-    AdminCheTaiTaiKhoanRequest, AdminNguoiDungItemResponse, AdminNguoiDungListResponse,
-    CapNhatHoSoRequest, DangKyRequest, DangNhapRequest, DoiMatKhauRequest, HoSoResponse,
-    TokenResponse, TrinhDoResponse,
+    AdminCheTaiTaiKhoanRequest, AdminNguoiDungDetailResponse, AdminNguoiDungItemResponse,
+    AdminNguoiDungListResponse, CapNhatHoSoRequest, DangKyRequest, DangNhapRequest,
+    DoiMatKhauRequest, HoSoResponse, TokenResponse, TrinhDoResponse,
 )
 from app.modules.thong_bao.models import ThongBao
 
@@ -223,36 +223,56 @@ class TaiKhoanService:
         ]
         return AdminNguoiDungListResponse(items=items, total=total, page=page, page_size=page_size)
 
+    def admin_chi_tiet_nguoi_dung(self, user_id: int) -> AdminNguoiDungDetailResponse:
+        target = self.repo.tim_nguoi_dung_theo_id(user_id)
+        if target is None:
+            raise AppError(404, "KHONG_TIM_THAY", "Không tìm thấy tài khoản người dùng")
+        detail = self.repo.lay_chi_tiet_nguoi_dung_admin(target.id)
+        return AdminNguoiDungDetailResponse(
+            id=target.id,
+            ten_hien_thi=target.ten_hien_thi,
+            email=target.email,
+            so_dien_thoai=target.so_dien_thoai,
+            vai_tro=target.vai_tro,
+            diem_uy_tin=target.diem_uy_tin if target.vai_tro == VaiTro.NGUOI_CHOI else None,
+            trang_thai=target.trang_thai,
+            khoa_den=target.khoa_den,
+            ngay_tao=target.ngay_tao,
+            **detail,
+        )
+
     def admin_che_tai_tai_khoan(
         self, admin_id: int, user_id: int, data: AdminCheTaiTaiKhoanRequest
     ) -> AdminNguoiDungItemResponse:
-        target = self.repo.tim_nguoi_dung_theo_id(user_id)
+        target = self.repo.tim_nguoi_dung_theo_id_de_cap_nhat(user_id)
         if target is None:
             raise AppError(404, "KHONG_TIM_THAY", "Không tìm thấy tài khoản người dùng")
         if target.id == admin_id or target.vai_tro == VaiTro.ADMIN:
             raise AppError(400, "KHONG_HOP_LE", "Không thể áp dụng chế tài lên tài khoản Quản trị viên")
 
         now = security.now_utc()
+        dang_bi_khoa = target.bi_khoa(now)
         if data.hanh_dong == "MO_KHOA":
-            bi_khoa_uy_tin = target.vai_tro == VaiTro.NGUOI_CHOI and target.diem_uy_tin <= 0
-            if target.trang_thai == TrangThaiTaiKhoan.HOAT_DONG and not bi_khoa_uy_tin:
+            if not dang_bi_khoa:
                 raise AppError(400, "TRANG_THAI_KHONG_HOP_LE", "Tài khoản đang hoạt động, không cần mở khóa")
+            bi_khoa_uy_tin = target.vai_tro == VaiTro.NGUOI_CHOI and target.diem_uy_tin <= 0
             target.trang_thai = TrangThaiTaiKhoan.HOAT_DONG
             target.khoa_den = None
+            ly_do_ghi = data.ly_do or "Mở khóa tài khoản"
             if bi_khoa_uy_tin:
                 target.diem_uy_tin = 1
+                ly_do_ghi = f"[Mở khóa có điều kiện: uy tín 0 -> 1] {ly_do_ghi}"[:500]
             loai_lich_su = LoaiLichSuKhoaTaiKhoan.MO_KHOA
-            ly_do_ghi = data.ly_do or "Mở khóa tài khoản"
             tieu_de = "Tài khoản đã được mở khóa"
             noi_dung = "Tài khoản của bạn đã được mở khóa và có thể đăng nhập lại bình thường."
         else:
-            if target.trang_thai == TrangThaiTaiKhoan.TAM_KHOA and data.hanh_dong == "KHOA_VINH_VIEN":
+            if dang_bi_khoa and target.trang_thai == TrangThaiTaiKhoan.TAM_KHOA and data.hanh_dong == "KHOA_VINH_VIEN":
                 raise AppError(
                     400,
                     "TRANG_THAI_KHONG_HOP_LE",
                     "Không thể chuyển trực tiếp từ tạm khóa sang khóa vĩnh viễn. Vui lòng mở khóa trước.",
                 )
-            if target.trang_thai != TrangThaiTaiKhoan.HOAT_DONG:
+            if dang_bi_khoa:
                 raise AppError(
                     400,
                     "TRANG_THAI_KHONG_HOP_LE",
@@ -277,6 +297,7 @@ class TaiKhoanService:
                 loai_lich_su = LoaiLichSuKhoaTaiKhoan.KHOA_VINH_VIEN
                 tieu_de = "Tài khoản bị khóa vĩnh viễn"
                 noi_dung = f"Tài khoản của bạn đã bị khóa vĩnh viễn. Lý do: {data.ly_do}"
+            self.repo.huy_tham_gia_keo_chua_dien_ra(target.id, now)
 
         target.ngay_cap_nhat = now
         self.db.add(

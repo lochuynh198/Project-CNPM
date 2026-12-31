@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.core.domain_enums import LoaiLichSuKhoaTaiKhoan, LyDoUyTin, TrangThaiDatSan, TrangThaiKeo
 from app.modules.tai_khoan import validators as v
 from app.modules.tai_khoan.models import TrangThaiTaiKhoan, VaiTro
 
@@ -124,6 +125,52 @@ class AdminNguoiDungListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class LichSuUyTinItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    thay_doi: int
+    diem_sau: int
+    ly_do: LyDoUyTin
+    id_dat_san: int | None = None
+    id_keo: int | None = None
+    id_khieu_nai: int | None = None
+    ngay_tao: datetime
+
+
+class LichSuDatSanItemResponse(BaseModel):
+    id: int
+    ma_dat_san: str
+    mo_ta: str
+    trang_thai: TrangThaiDatSan
+    ngay_tao: datetime
+
+
+class LichSuKeoItemResponse(BaseModel):
+    id: int
+    mo_ta: str
+    trang_thai: TrangThaiKeo
+    ngay_tao: datetime
+
+
+class LichSuKhoaItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    loai: LoaiLichSuKhoaTaiKhoan
+    ly_do: str
+    khoa_den: datetime | None = None
+    ngay_tao: datetime
+
+
+class AdminNguoiDungDetailResponse(AdminNguoiDungItemResponse):
+    so_lan_bi_khieu_nai: int = 0
+    lich_su_uy_tin: list[LichSuUyTinItemResponse] = []
+    lich_su_dat_san: list[LichSuDatSanItemResponse] = []
+    lich_su_keo: list[LichSuKeoItemResponse] = []
+    lich_su_khoa: list[LichSuKhoaItemResponse] = []
 
 
 class AdminCheTaiTaiKhoanRequest(BaseModel):

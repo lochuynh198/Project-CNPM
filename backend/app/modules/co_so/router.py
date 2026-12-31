@@ -1,11 +1,16 @@
 from datetime import time
 
-from fastapi import APIRouter, Depends, Query
+from pathlib import Path as FilePath
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import require_roles
 from app.core.domain_enums import TrangThaiCoSo
+from app.core.errors import AppError
 from app.modules.co_so import schemas as s
 from app.modules.co_so.service import CoSoService
 from app.modules.tai_khoan.models import NguoiDung, VaiTro
@@ -13,6 +18,8 @@ from app.modules.tai_khoan.models import NguoiDung, VaiTro
 router = APIRouter(prefix="/api")
 chu_san_only = require_roles(VaiTro.CHU_SAN)
 admin_only = require_roles(VaiTro.ADMIN)
+
+BIGINT_MAX = 9_223_372_036_854_775_807
 
 
 def get_service(db: Session = Depends(get_db)) -> CoSoService:
@@ -23,11 +30,13 @@ def get_service(db: Session = Depends(get_db)) -> CoSoService:
 def tim_kiem_co_so(
     tu_khoa: str | None = Query(default=None, max_length=150),
     quan_huyen: str | None = Query(default=None, max_length=100),
-    gia_tu: int | None = Query(default=None, ge=0),
-    gia_den: int | None = Query(default=None, ge=0),
+    gia_tu: int | None = Query(default=None, ge=0, le=1_000_000_000),
+    gia_den: int | None = Query(default=None, ge=0, le=1_000_000_000),
     khung_gio: time | None = Query(default=None),
     tien_ich_ids: list[int] | None = Query(default=None),
-    page: int = Query(default=1, ge=1),
+    vi_do: float | None = Query(default=None, ge=-90, le=90),
+    kinh_do: float | None = Query(default=None, ge=-180, le=180),
+    page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=12, ge=1, le=50),
     service: CoSoService = Depends(get_service),
 ):
@@ -38,6 +47,8 @@ def tim_kiem_co_so(
         gia_den=gia_den,
         khung_gio=khung_gio,
         tien_ich_ids=tien_ich_ids,
+        vi_do=vi_do,
+        kinh_do=kinh_do,
         page=page,
         page_size=page_size,
     )
@@ -45,7 +56,7 @@ def tim_kiem_co_so(
 
 @router.get("/co-so/{co_so_id}", response_model=s.CoSoDetailResponse, tags=["UC-05"])
 def chi_tiet_co_so(
-    co_so_id: int,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
     service: CoSoService = Depends(get_service),
 ):
     return service.chi_tiet_co_so(co_so_id)
@@ -54,6 +65,47 @@ def chi_tiet_co_so(
 @router.get("/tien-ich", response_model=list[s.TienIchResponse], tags=["UC-04"])
 def danh_sach_tien_ich(service: CoSoService = Depends(get_service)):
     return service.repo.danh_sach_tien_ich()
+
+
+UPLOAD_ROOT = FilePath(__file__).resolve().parents[3] / "uploads"
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+ALLOWED_PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_GPKD_EXTS = ALLOWED_PHOTO_EXTS | {".pdf"}
+
+
+@router.post("/chu-san/upload", response_model=s.UploadResponse, tags=["UC-17", "UC-23"])
+async def tai_len_tep_co_so(
+    loai: Literal["gpkd", "anh_san"] = Form(...),
+    file: UploadFile = File(...),
+    _: NguoiDung = Depends(chu_san_only),
+):
+    ext = FilePath(file.filename or "").suffix.lower()
+    allowed = ALLOWED_GPKD_EXTS if loai == "gpkd" else ALLOWED_PHOTO_EXTS
+    if ext not in allowed:
+        raise AppError(
+            422,
+            "DU_LIEU_KHONG_HOP_LE",
+            "Định dạng tệp không được hỗ trợ",
+            {"file": f"Chỉ hỗ trợ: {', '.join(sorted(allowed))}"},
+        )
+    content = await file.read()
+    if not content:
+        raise AppError(422, "DU_LIEU_KHONG_HOP_LE", "Tệp tải lên rỗng", {"file": "Tệp tải lên rỗng"})
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise AppError(
+            422,
+            "DU_LIEU_KHONG_HOP_LE",
+            "Kích thước tệp vượt quá 10 MB",
+            {"file": "Kích thước tệp tối đa 10 MB"},
+        )
+    target_dir = UPLOAD_ROOT / loai
+    target_dir.mkdir(parents=True, exist_ok=True)
+    saved_name = f"{uuid4().hex}{ext}"
+    (target_dir / saved_name).write_bytes(content)
+    return s.UploadResponse(
+        duong_dan=f"/uploads/{loai}/{saved_name}",
+        ten_tep=file.filename or saved_name,
+    )
 
 
 @router.get("/chu-san/co-so", response_model=list[s.ChuSanCoSoResponse], tags=["UC-17"])
@@ -84,12 +136,12 @@ def dang_ky_co_so(
     tags=["UC-17"],
 )
 def cap_nhat_co_so(
-    co_so_id: int,
     data: s.CapNhatCoSoRequest,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    return service.cap_nhat_co_so(user.id, co_so_id, data)
+    return service.cap_nhat_co_so(user, co_so_id, data)
 
 
 @router.post(
@@ -99,12 +151,12 @@ def cap_nhat_co_so(
     tags=["UC-17"],
 )
 def them_san_con(
-    co_so_id: int,
     data: s.SanConRequest,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    return service.them_san_con(user.id, co_so_id, data)
+    return service.them_san_con(user, co_so_id, data)
 
 
 @router.patch(
@@ -113,13 +165,13 @@ def them_san_con(
     tags=["UC-17"],
 )
 def cap_nhat_san_con(
-    co_so_id: int,
-    san_con_id: int,
     data: s.SanConRequest,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
+    san_con_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    return service.cap_nhat_san_con(user.id, co_so_id, san_con_id, data)
+    return service.cap_nhat_san_con(user, co_so_id, san_con_id, data)
 
 
 @router.patch(
@@ -128,13 +180,13 @@ def cap_nhat_san_con(
     tags=["UC-17"],
 )
 def doi_trang_thai_san_con(
-    co_so_id: int,
-    san_con_id: int,
     data: s.CapNhatTrangThaiSanConRequest,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
+    san_con_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    return service.doi_trang_thai_san_con(user.id, co_so_id, san_con_id, data.trang_thai)
+    return service.doi_trang_thai_san_con(user, co_so_id, san_con_id, data.trang_thai)
 
 
 @router.get(
@@ -143,11 +195,11 @@ def doi_trang_thai_san_con(
     tags=["UC-18"],
 )
 def danh_sach_bang_gia(
-    co_so_id: int,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    return service.danh_sach_bang_gia(user.id, co_so_id)
+    return service.danh_sach_bang_gia(user, co_so_id)
 
 
 @router.post(
@@ -157,12 +209,12 @@ def danh_sach_bang_gia(
     tags=["UC-18"],
 )
 def them_bang_gia(
-    co_so_id: int,
     data: s.BangGiaRequest,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    return service.them_bang_gia(user.id, co_so_id, data)
+    return service.them_bang_gia(user, co_so_id, data)
 
 
 @router.patch(
@@ -171,13 +223,13 @@ def them_bang_gia(
     tags=["UC-18"],
 )
 def cap_nhat_bang_gia(
-    co_so_id: int,
-    bang_gia_id: int,
     data: s.BangGiaRequest,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
+    bang_gia_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    return service.cap_nhat_bang_gia(user.id, co_so_id, bang_gia_id, data)
+    return service.cap_nhat_bang_gia(user, co_so_id, bang_gia_id, data)
 
 
 @router.delete(
@@ -186,19 +238,19 @@ def cap_nhat_bang_gia(
     tags=["UC-18"],
 )
 def xoa_bang_gia(
-    co_so_id: int,
-    bang_gia_id: int,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
+    bang_gia_id: int = Path(ge=1, le=BIGINT_MAX),
     user: NguoiDung = Depends(chu_san_only),
     service: CoSoService = Depends(get_service),
 ):
-    service.xoa_bang_gia(user.id, co_so_id, bang_gia_id)
+    service.xoa_bang_gia(user, co_so_id, bang_gia_id)
 
 
 @router.get("/admin/co-so", response_model=s.AdminCoSoListResponse, tags=["UC-25"])
 def admin_danh_sach_co_so(
     trang_thai: TrangThaiCoSo | None = Query(default=None),
     tu_khoa: str | None = Query(default=None, max_length=150),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=20, ge=1, le=50),
     _: NguoiDung = Depends(admin_only),
     service: CoSoService = Depends(get_service),
@@ -214,10 +266,9 @@ def admin_danh_sach_co_so(
     tags=["UC-25"],
 )
 def admin_duyet_co_so(
-    co_so_id: int,
     data: s.AdminDuyetCoSoRequest,
+    co_so_id: int = Path(ge=1, le=BIGINT_MAX),
     admin: NguoiDung = Depends(admin_only),
     service: CoSoService = Depends(get_service),
 ):
     return service.admin_duyet_co_so(admin.id, co_so_id, data)
-

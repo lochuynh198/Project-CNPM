@@ -13,6 +13,7 @@ from app.modules.co_so.models import (
     co_so_tien_ich,
 )
 from app.modules.dat_san.models import DatSan
+from app.modules.tai_khoan.models import NguoiDung
 
 
 class CoSoRepository:
@@ -31,6 +32,8 @@ class CoSoRepository:
         gia_den: int | None = None,
         khung_gio: time | None = None,
         tien_ich_ids: list[int] | None = None,
+        vi_do: float | None = None,
+        kinh_do: float | None = None,
         page: int = 1,
         page_size: int = 12,
     ) -> tuple[list[CoSoSan], int]:
@@ -38,8 +41,16 @@ class CoSoRepository:
         filters = [CoSoSan.trang_thai == TrangThaiCoSo.DANG_HOAT_DONG]
 
         if tu_khoa:
-            kw = f"%{tu_khoa.strip()}%"
-            filters.append(or_(CoSoSan.ten.ilike(kw), CoSoSan.dia_chi.ilike(kw)))
+            escaped = (
+                tu_khoa.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            kw = f"%{escaped}%"
+            filters.append(
+                or_(CoSoSan.ten.ilike(kw, escape="\\"), CoSoSan.dia_chi.ilike(kw, escape="\\"))
+            )
 
         if quan_huyen:
             filters.append(CoSoSan.quan_huyen == quan_huyen.strip())
@@ -53,6 +64,10 @@ class CoSoRepository:
                 BangGia.thoi_diem_hieu_luc <= now,
                 or_(BangGia.hieu_luc_den.is_(None), BangGia.hieu_luc_den > now),
             ]
+            if khung_gio is not None:
+                gia_hieu_luc.append(
+                    and_(BangGia.gio_bat_dau <= khung_gio, BangGia.gio_ket_thuc > khung_gio)
+                )
             gia_thuc_te = BangGia.don_gia_co_ban * BangGia.he_so_gia
             if gia_tu is not None:
                 gia_hieu_luc.append(gia_thuc_te >= gia_tu)
@@ -71,10 +86,28 @@ class CoSoRepository:
             filters.append(CoSoSan.id.in_(matching_co_so))
 
         total = self.db.scalar(select(func.count()).select_from(CoSoSan).where(*filters)) or 0
+        min_gia_subq = (
+            select(func.min(BangGia.don_gia_co_ban * BangGia.he_so_gia))
+            .where(
+                BangGia.id_co_so == CoSoSan.id,
+                BangGia.thoi_diem_hieu_luc <= now,
+                or_(BangGia.hieu_luc_den.is_(None), BangGia.hieu_luc_den > now),
+            )
+            .correlate(CoSoSan)
+            .scalar_subquery()
+        )
+        order_clauses = []
+        if vi_do is not None and kinh_do is not None:
+            dist_expr = func.pow(CoSoSan.vi_do - vi_do, 2) + func.pow(
+                (CoSoSan.kinh_do - kinh_do) * func.cos(func.radians(vi_do)), 2
+            )
+            order_clauses.append(dist_expr.asc())
+        order_clauses.extend([min_gia_subq.asc().nulls_last(), CoSoSan.id.asc()])
+
         stmt = (
             select(CoSoSan)
             .where(*filters)
-            .order_by(CoSoSan.id.desc())
+            .order_by(*order_clauses)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -151,6 +184,13 @@ class CoSoRepository:
 
     def lay_co_so_theo_id(self, co_so_id: int) -> CoSoSan | None:
         return self.db.scalar(select(CoSoSan).where(CoSoSan.id == co_so_id))
+
+    def lay_chu_san_theo_ids(self, chu_san_ids: list[int]) -> dict[int, NguoiDung]:
+        if not chu_san_ids:
+            return {}
+        unique_ids = list(dict.fromkeys(chu_san_ids))
+        rows = self.db.scalars(select(NguoiDung).where(NguoiDung.id.in_(unique_ids)))
+        return {u.id: u for u in rows}
 
     def lay_san_con_theo_co_so_map(self, co_so_ids: list[int]) -> dict[int, list[SanCon]]:
         if not co_so_ids:
@@ -236,9 +276,7 @@ class CoSoRepository:
         self.db.flush()
         return co_so
 
-    def thay_the_tien_ich_va_anh(
-        self, co_so_id: int, tien_ich_ids: list[int], anh_duong_dan: list[str]
-    ) -> None:
+    def thay_the_tien_ich(self, co_so_id: int, tien_ich_ids: list[int]) -> None:
         self.db.execute(delete(co_so_tien_ich).where(co_so_tien_ich.c.id_co_so == co_so_id))
         unique_tien_ich = list(dict.fromkeys(tien_ich_ids))
         if unique_tien_ich:
@@ -247,6 +285,7 @@ class CoSoRepository:
                 [{"id_co_so": co_so_id, "id_tien_ich": tid} for tid in unique_tien_ich],
             )
 
+    def thay_the_anh(self, co_so_id: int, anh_duong_dan: list[str]) -> None:
         self.db.execute(delete(AnhCoSo).where(AnhCoSo.id_co_so == co_so_id))
         for idx, path in enumerate(anh_duong_dan, start=1):
             self.db.add(AnhCoSo(id_co_so=co_so_id, duong_dan=path.strip(), thu_tu=idx))
@@ -339,14 +378,27 @@ class CoSoRepository:
         if trang_thai is not None:
             filters.append(CoSoSan.trang_thai == trang_thai)
         if tu_khoa:
-            kw = f"%{tu_khoa.strip()}%"
-            filters.append(or_(CoSoSan.ten.ilike(kw), CoSoSan.dia_chi.ilike(kw)))
+            escaped = (
+                tu_khoa.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            kw = f"%{escaped}%"
+            filters.append(
+                or_(CoSoSan.ten.ilike(kw, escape="\\"), CoSoSan.dia_chi.ilike(kw, escape="\\"))
+            )
 
         total = self.db.scalar(select(func.count()).select_from(CoSoSan).where(*filters)) or 0
+        order_col = (
+            (CoSoSan.ngay_tao.asc(), CoSoSan.id.asc())
+            if trang_thai == TrangThaiCoSo.CHO_DUYET
+            else (CoSoSan.id.desc(),)
+        )
         stmt = (
             select(CoSoSan)
             .where(*filters)
-            .order_by(CoSoSan.id.desc())
+            .order_by(*order_col)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )

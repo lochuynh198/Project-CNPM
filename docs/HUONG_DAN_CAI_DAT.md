@@ -77,7 +77,7 @@ npm install
 npm run dev
 ```
 - Ứng dụng chạy tại: `http://localhost:5173`.
-- Chế độ kết nối API thật: đặt `VITE_USE_MOCK=false` và `VITE_API_BASE_URL=http://localhost:8000` trong `frontend/.env`.
+- Chế độ kết nối API thật: đặt `VITE_USE_MOCK=false` và `VITE_API_BASE_URL=http://localhost:8000/api` trong `frontend/.env` (giữ đúng hậu tố `/api` như trong `frontend/.env.example`).
 - Chế độ xem thử giao diện độc lập (mock): đặt `VITE_USE_MOCK=true`.
 
 ---
@@ -94,7 +94,7 @@ python -m pytest -v
 
 ## 7. Triển khai (Deploy Production / Staging)
 1. **Backend + PostgreSQL (Render):** Dùng Blueprint `render.yaml` ở thư mục gốc repo; cấu hình biến môi trường `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS`, `ADMIN_*` trên dashboard Render; chạy `alembic upgrade head && python -m scripts.seed` khi khởi tạo DB.
-2. **Frontend (Vercel / Netlify):** Chọn Root Directory là `frontend`, build command `npm run build`, output `dist`, cấu hình `VITE_API_BASE_URL` trỏ về URL Backend trên Render.
+2. **Frontend (Vercel / Netlify):** Chọn Root Directory là `frontend`, build command `npm run build`, output `dist`, cấu hình `VITE_API_BASE_URL` trỏ về `<URL_BACKEND_RENDER>/api`.
 
 ---
 

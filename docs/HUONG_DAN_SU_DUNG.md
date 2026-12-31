@@ -13,14 +13,14 @@ Hệ thống hỗ trợ 3 phân hệ tương ứng 3 vai trò (`vai_tro`):
 ---
 
 ## 2. Tài khoản & Xác thực (Dùng chung)
-1. **Đăng ký (`UC-01`):** Truy cập `/dang-ky`, chọn vai trò **Người chơi** hoặc **Chủ sân** (vai trò Admin không tự đăng ký công khai).
+1. **Đăng ký (`UC-01`):** Truy cập `/register`, chọn vai trò **Người chơi** hoặc **Chủ sân** (vai trò Admin không tự đăng ký công khai).
    - `ten_hien_thi`: chữ không dấu và số (1–50 ký tự, không khoảng trắng).
    - `email`: định dạng `@gmail.com`.
    - `so_dien_thoai`: 10 chữ số, đầu số `03, 05, 07, 08, 09`.
    - `mat_khau`: 8–32 ký tự, gồm ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số.
    - Tài khoản mới khởi tạo với **90 điểm uy tín** (`BR-01`).
-2. **Đăng nhập (`UC-02`):** Nhập email và mật khẩu. Phiên làm việc JWT có hiệu lực **30 phút**. Nhập sai mật khẩu **5 lần liên tiếp** sẽ tự động tạm khóa đăng nhập **15 phút** (`BR-06`).
-3. **Hồ sơ cá nhân & Đổi mật khẩu (`UC-03`):** Vào mục **Hồ sơ cá nhân** để cập nhật tên hiển thị, SĐT, trình độ cầu lông (14 cấp độ chuẩn) hoặc đổi mật khẩu. Sau khi đổi mật khẩu, mọi phiên đăng nhập cũ sẽ hết hiệu lực.
+2. **Đăng nhập (`UC-02`):** Truy cập `/login`, nhập email và mật khẩu. Phiên làm việc JWT có hiệu lực **30 phút**. Nhập sai mật khẩu **5 lần liên tiếp** sẽ tự động tạm khóa đăng nhập **15 phút** (`BR-06`).
+3. **Hồ sơ cá nhân & Đổi mật khẩu (`UC-03`):** Truy cập `/profile` (mục **Hồ sơ cá nhân**) để cập nhật tên hiển thị, SĐT, trình độ cầu lông (14 cấp độ chuẩn) hoặc đổi mật khẩu. Sau khi đổi mật khẩu, mọi phiên đăng nhập cũ sẽ hết hiệu lực.
 
 ---
 

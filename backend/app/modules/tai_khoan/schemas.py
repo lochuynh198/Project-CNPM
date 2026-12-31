@@ -1,9 +1,11 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.core.domain_enums import LoaiLichSuKhoaTaiKhoan, LyDoUyTin, TrangThaiDatSan, TrangThaiKeo
 from app.modules.tai_khoan import validators as v
-from app.modules.tai_khoan.models import VaiTro
+from app.modules.tai_khoan.models import TrangThaiTaiKhoan, VaiTro
 
 
 class Request(BaseModel):
@@ -102,3 +104,85 @@ class CapNhatHoSoResponse(MessageResponse):
 
 class DoiMatKhauResponse(MessageResponse, TokenResponse):
     pass
+
+
+class AdminNguoiDungItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    ten_hien_thi: str
+    email: str
+    so_dien_thoai: str
+    vai_tro: VaiTro
+    diem_uy_tin: int | None = None
+    trang_thai: TrangThaiTaiKhoan
+    khoa_den: datetime | None = None
+    ngay_tao: datetime
+
+
+class AdminNguoiDungListResponse(BaseModel):
+    items: list[AdminNguoiDungItemResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class LichSuUyTinItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    thay_doi: int
+    diem_sau: int
+    ly_do: LyDoUyTin
+    id_dat_san: int | None = None
+    id_keo: int | None = None
+    id_khieu_nai: int | None = None
+    ngay_tao: datetime
+
+
+class LichSuDatSanItemResponse(BaseModel):
+    id: int
+    ma_dat_san: str
+    mo_ta: str
+    trang_thai: TrangThaiDatSan
+    ngay_tao: datetime
+
+
+class LichSuKeoItemResponse(BaseModel):
+    id: int
+    mo_ta: str
+    trang_thai: TrangThaiKeo
+    ngay_tao: datetime
+
+
+class LichSuKhoaItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    loai: LoaiLichSuKhoaTaiKhoan
+    ly_do: str
+    khoa_den: datetime | None = None
+    ngay_tao: datetime
+
+
+class AdminNguoiDungDetailResponse(AdminNguoiDungItemResponse):
+    so_lan_bi_khieu_nai: int = 0
+    lich_su_uy_tin: list[LichSuUyTinItemResponse] = []
+    lich_su_dat_san: list[LichSuDatSanItemResponse] = []
+    lich_su_keo: list[LichSuKeoItemResponse] = []
+    lich_su_khoa: list[LichSuKhoaItemResponse] = []
+
+
+class AdminCheTaiTaiKhoanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hanh_dong: Literal["TAM_KHOA_7_NGAY", "TAM_KHOA_30_NGAY", "KHOA_VINH_VIEN", "MO_KHOA"]
+    ly_do: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_ly_do(self):
+        cleaned = self.ly_do.strip() if self.ly_do else None
+        self.ly_do = cleaned or None
+        if self.hanh_dong != "MO_KHOA" and not self.ly_do:
+            raise ValueError("Vui lòng nhập lý do áp dụng chế tài")
+        return self

@@ -11,13 +11,20 @@ import ProfilePage from './pages/auth/ProfilePage';
 import RegisterPage from './pages/auth/RegisterPage';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage';
 import FacilityReviewPage from './pages/admin/FacilityReviewPage';
+import TransactionsPage from './pages/admin/TransactionsPage';
 import UsersPage from './pages/admin/UsersPage';
+import CounterDepositPage from './pages/owner/CounterDepositPage';
 import FacilitiesPage from './pages/owner/FacilitiesPage';
 import FacilityRegisterPage from './pages/owner/FacilityRegisterPage';
 import PricingPage from './pages/owner/PricingPage';
+import BookingPage from './pages/player/BookingPage';
 import CourtDetailPage from './pages/player/CourtDetailPage';
 import CourtSearchPage from './pages/player/CourtSearchPage';
+import MockGatewayPage from './pages/player/MockGatewayPage';
+import PaymentPage from './pages/player/PaymentPage';
+import PaymentResultPage from './pages/player/PaymentResultPage';
 import { GuestOnlyRoute, ProtectedRoute } from './routes/ProtectedRoute';
+import { BOOKING_IS_MOCK } from './services/bookingService';
 
 function RootRedirect() {
   const { isAuthenticated, user } = useAuth();
@@ -65,34 +72,10 @@ export default function App() {
                 <Route index element={<Navigate to="courts" replace />} />
                 <Route path="courts" element={<CourtSearchPage />} />
                 <Route path="courts/:courtId" element={<CourtDetailPage />} />
-                <Route
-                  path="courts/:courtId/booking"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-06 · UC-07 · UC-08"
-                      stage="GĐ3"
-                      backendOwner="Kha"
-                      title="Lưới lịch 30 phút, Giữ chỗ 15:00 & Thanh toán cọc 50% VNPay"
-                      description="Chọn sân con, chọn các khung giờ 30 phút (05:00 – 22:00), giữ chỗ 15 phút chống đặt trùng và thanh toán cọc qua VNPay."
-                      highlights={[
-                        'Tính giá linh hoạt theo giờ thường, cao điểm, cuối tuần/ngày lễ và sân VIP',
-                        'Đồng hồ đếm ngược 15:00 đồng bộ mốc het_han_giu_cho từ Backend & xử lý mã lỗi 409 Conflict',
-                      ]}
-                    />
-                  }
-                />
-                <Route
-                  path="payment/result"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-08"
-                      stage="GĐ3"
-                      backendOwner="Kha"
-                      title="Kết quả Thanh toán cọc VNPay"
-                      description="Hiển thị biên lai mã đơn đặt sân, số tiền đã cọc 50% và phần còn lại thanh toán tại sân."
-                    />
-                  }
-                />
+                <Route path="courts/:courtId/booking" element={<BookingPage />} />
+                <Route path="payment/result" element={<PaymentResultPage />} />
+                <Route path="payment/:bookingId" element={<PaymentPage />} />
+                {BOOKING_IS_MOCK ? <Route path="payment/gateway/:ref" element={<MockGatewayPage />} /> : null}
                 <Route
                   path="bookings"
                   element={
@@ -176,18 +159,7 @@ export default function App() {
                     />
                   }
                 />
-                <Route
-                  path="walkin"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-20 · UC-21"
-                      stage="GĐ4"
-                      backendOwner="Kha"
-                      title="Đặt sân tại chỗ (Walk-in) & Dynamic VietQR giữ chỗ 15:00"
-                      description="Tạo nhanh đơn cho khách vãng lai tại quầy, sinh mã Dynamic VietQR cọc 50% và tự đóng popup ngay khi IPN/WebSocket báo thành công."
-                    />
-                  }
-                />
+                <Route path="walkin" element={<CounterDepositPage />} />
                 <Route path="facilities" element={<FacilitiesPage />} />
                 <Route path="facility-register" element={<FacilityRegisterPage />} />
                 <Route path="pricing" element={<PricingPage />} />
@@ -224,18 +196,7 @@ export default function App() {
                 />
                 <Route path="facilities" element={<FacilityReviewPage />} />
                 <Route path="users" element={<UsersPage />} />
-                <Route
-                  path="transactions"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-27"
-                      stage="GĐ3"
-                      backendOwner="Kha"
-                      title="Giám sát giao dịch & Lệnh hoàn tiền VNPay toàn hệ thống"
-                      description="Tra cứu tập trung nhật ký giao dịch cọc và xử lý đối soát hoàn tiền (bổ sung màn hình thiếu ở TC-33)."
-                    />
-                  }
-                />
+                <Route path="transactions" element={<TransactionsPage />} />
               </Route>
             </Route>
 

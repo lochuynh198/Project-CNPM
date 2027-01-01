@@ -1,5 +1,6 @@
 import { TIME_OPTIONS } from '../constants/facility';
 import { isValidVietnamesePhone } from './authValidation';
+import { isInVietnam } from './geo';
 
 /** Trả về {trường: thông báo}; rỗng nghĩa là hợp lệ. Dùng chung cho UC-17 và UC-23. */
 export function validateFacilityInfo(form) {
@@ -23,18 +24,16 @@ export function validateFacilityInfo(form) {
   } else if (form.gio_mo >= form.gio_dong) {
     errors.gio_dong = 'Giờ đóng cửa phải sau giờ mở cửa.';
   }
+  if (form.vi_do === '' || form.kinh_do === '') {
+    errors.vi_do = 'Vui lòng chọn vị trí trên bản đồ hoặc nhập tọa độ.';
+  } else if (!isInVietnam(Number(form.vi_do), Number(form.kinh_do))) {
+    errors.vi_do = 'Tọa độ phải nằm trong Việt Nam (vĩ độ 8.5 đến 23.4, kinh độ 102.1 đến 109.5).';
+  }
   return errors;
 }
 
 export function validateRegistration(form) {
   const errors = validateFacilityInfo(form);
-  const lat = Number(form.vi_do);
-  const lng = Number(form.kinh_do);
-  if (form.vi_do === '' || form.kinh_do === '') {
-    errors.vi_do = 'Vui lòng chọn vị trí trên bản đồ hoặc nhập tọa độ.';
-  } else if (!(lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180)) {
-    errors.vi_do = 'Tọa độ không hợp lệ (vĩ độ -90 đến 90, kinh độ -180 đến 180).';
-  }
   const count = Number(form.so_san_con);
   if (!Number.isInteger(count) || count < 1) errors.so_san_con = 'Số lượng sân con phải là số nguyên từ 1 trở lên.';
   else if (count > 100) errors.so_san_con = 'Số lượng sân con tối đa 100 cho mỗi hồ sơ.';

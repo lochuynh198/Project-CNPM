@@ -10,8 +10,13 @@ import LoginPage from './pages/auth/LoginPage';
 import ProfilePage from './pages/auth/ProfilePage';
 import RegisterPage from './pages/auth/RegisterPage';
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage';
+import FacilityReviewPage from './pages/admin/FacilityReviewPage';
+import UsersPage from './pages/admin/UsersPage';
 import FacilitiesPage from './pages/owner/FacilitiesPage';
 import FacilityRegisterPage from './pages/owner/FacilityRegisterPage';
+import PricingPage from './pages/owner/PricingPage';
+import CourtDetailPage from './pages/player/CourtDetailPage';
+import CourtSearchPage from './pages/player/CourtSearchPage';
 import { GuestOnlyRoute, ProtectedRoute } from './routes/ProtectedRoute';
 
 function RootRedirect() {
@@ -58,23 +63,8 @@ export default function App() {
             <Route element={<ProtectedRoute allowedRoles={[ROLES.PLAYER]} />}>
               <Route path="/player" element={<PlayerLayout />}>
                 <Route index element={<Navigate to="courts" replace />} />
-                <Route
-                  path="courts"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-04 · UC-05"
-                      stage="GĐ2"
-                      backendOwner="Khoa"
-                      title="Tìm kiếm cụm sân & Bản đồ OpenStreetMap (Leaflet)"
-                      description="Tìm kiếm cụm sân theo từ khóa, quận/huyện, mức giá, khung giờ, tiện ích và xem vị trí trực quan trên bản đồ Leaflet."
-                      showMapPreview
-                      highlights={[
-                        'Chuyển đổi Danh sách / Bản đồ Leaflet thật (thay thế bản đồ SVG mô phỏng của prototype)',
-                        'Trang chi tiết cụm sân, danh sách tiện ích, ảnh thực tế và sơ đồ sân con',
-                      ]}
-                    />
-                  }
-                />
+                <Route path="courts" element={<CourtSearchPage />} />
+                <Route path="courts/:courtId" element={<CourtDetailPage />} />
                 <Route
                   path="courts/:courtId/booking"
                   element={
@@ -200,18 +190,7 @@ export default function App() {
                 />
                 <Route path="facilities" element={<FacilitiesPage />} />
                 <Route path="facility-register" element={<FacilityRegisterPage />} />
-                <Route
-                  path="pricing"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-18"
-                      stage="GĐ2 – GĐ3"
-                      backendOwner="Kha"
-                      title="Cấu hình bảng giá linh hoạt"
-                      description="Thiết lập đơn giá cơ bản (bội số 2.000đ) và hệ số theo loại sân (Tiêu chuẩn/VIP), loại ngày (Thường/Cuối tuần & Lễ) và khung giờ."
-                    />
-                  }
-                />
+                <Route path="pricing" element={<PricingPage />} />
                 <Route
                   path="analytics"
                   element={
@@ -243,30 +222,8 @@ export default function App() {
                     />
                   }
                 />
-                <Route
-                  path="facilities"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-25"
-                      stage="GĐ2"
-                      backendOwner="Khoa"
-                      title="Kiểm duyệt hồ sơ cơ sở sân đăng ký mới"
-                      description="Thẩm định GPKD, ảnh thảm sân, vị trí GPS; phê duyệt kích hoạt hoặc từ chối kèm lý do (đã sửa cấu trúc Modal form ở TC-30)."
-                    />
-                  }
-                />
-                <Route
-                  path="users"
-                  element={
-                    <ModulePlaceholderPage
-                      ucCode="UC-26"
-                      stage="GĐ2"
-                      backendOwner="Khoa"
-                      title="Quản lý tài khoản người dùng & Áp dụng chế tài"
-                      description="Tìm kiếm, lọc nhanh tài khoản có điểm uy tín < 60, khóa tạm thời 7/30 ngày hoặc khóa vĩnh viễn kèm lưu lịch sử (đã sửa lỗi Modal TC-32)."
-                    />
-                  }
-                />
+                <Route path="facilities" element={<FacilityReviewPage />} />
+                <Route path="users" element={<UsersPage />} />
                 <Route
                   path="transactions"
                   element={

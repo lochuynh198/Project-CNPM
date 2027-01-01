@@ -69,6 +69,7 @@ def _make_booking(
     *,
     code: str,
     offset_hours: int,
+    slot_time: time = time(18, 0),
     status: TrangThaiDatSan = TrangThaiDatSan.DA_COC,
     with_deposit_tx: bool = True,
 ) -> tuple[DatSan, GiaoDich | None]:
@@ -94,7 +95,7 @@ def _make_booking(
             id_dat_san=ds.id,
             id_san_con=sc.id,
             ngay=date.today(),
-            gio_bat_dau=time(18, 0),
+            gio_bat_dau=slot_time,
             don_gia=100000,
             dang_giu=True,
         )
@@ -120,9 +121,9 @@ def test_uc09_lich_su_va_chi_tiet_dat_san(client, db):
     p1 = _make_user(db, name="Player09A", email="p09a@gmail.com", phone="0901000002", role=VaiTro.NGUOI_CHOI)
     p2 = _make_user(db, name="Player09B", email="p09b@gmail.com", phone="0901000003", role=VaiTro.NGUOI_CHOI)
     sc = _make_san(db, owner)
-    ds1, _ = _make_booking(db, sc, p1, code="DS-09-001", offset_hours=24, status=TrangThaiDatSan.DA_COC)
-    _make_booking(db, sc, p1, code="DS-09-002", offset_hours=12, status=TrangThaiDatSan.CHO_THANH_TOAN_COC, with_deposit_tx=False)
-    ds_other, _ = _make_booking(db, sc, p2, code="DS-09-003", offset_hours=24, status=TrangThaiDatSan.DA_COC)
+    ds1, _ = _make_booking(db, sc, p1, code="DS-09-001", offset_hours=24, slot_time=time(18, 0), status=TrangThaiDatSan.DA_COC)
+    _make_booking(db, sc, p1, code="DS-09-002", offset_hours=12, slot_time=time(19, 0), status=TrangThaiDatSan.CHO_THANH_TOAN_COC, with_deposit_tx=False)
+    ds_other, _ = _make_booking(db, sc, p2, code="DS-09-003", offset_hours=24, slot_time=time(20, 0), status=TrangThaiDatSan.DA_COC)
 
     h1 = _auth(client, p1.email)
     # Danh sách chỉ trả đơn của p1
@@ -131,6 +132,10 @@ def test_uc09_lich_su_va_chi_tiet_dat_san(client, db):
     body = r_list.json()
     assert body["total"] == 2
     assert all(item["ten_co_so"] == "San Cau Long UC09" for item in body["items"])
+
+    # Mục 6: page hoặc id_dat_san quá lớn trả 422 thay vì 503
+    assert client.get("/api/dat-san/cua-toi", headers=h1, params={"page": 999999999}).status_code == 422
+    assert client.get("/api/dat-san/cua-toi/999999999999999999999999", headers=h1).status_code == 422
 
     # Lọc theo trạng thái
     r_filt = client.get("/api/dat-san/cua-toi", headers=h1, params={"trang_thai": TrangThaiDatSan.DA_COC.value})
@@ -205,3 +210,25 @@ def test_uc10_huy_duoi_8h_tru_uy_tin_va_khoa_neu_ve_0(client, db):
     db.expire_all()
     assert db.scalar(select(HoanTien).where(HoanTien.id_giao_dich == gd.id)) is None
     assert db.get(NguoiDung, p1.id).trang_thai == TrangThaiTaiKhoan.KHOA_VINH_VIEN
+
+
+def test_uc10_thieu_giao_dich_coc_khong_huy_don_va_ly_do_trang(client, db):
+    owner = _make_user(db, name="Owner10C", email="o10c@gmail.com", phone="0904000001", role=VaiTro.CHU_SAN)
+    p1 = _make_user(db, name="Player10C", email="p10c@gmail.com", phone="0904000002", role=VaiTro.NGUOI_CHOI, rep=90)
+    sc = _make_san(db, owner)
+    ds_no_tx, _ = _make_booking(db, sc, p1, code="DS-10-003", offset_hours=12, slot_time=time(17, 0), with_deposit_tx=False)
+    ds_hold, _ = _make_booking(
+        db, sc, p1, code="DS-10-004", offset_hours=12, slot_time=time(18, 0),
+        status=TrangThaiDatSan.CHO_THANH_TOAN_COC, with_deposit_tx=False,
+    )
+
+    h1 = _auth(client, p1.email)
+    # Mục 4: Đơn DA_COC thiếu giao dịch cọc -> trả 409 và KHÔNG hủy đơn
+    assert client.post(f"/api/dat-san/{ds_no_tx.id}/huy", headers=h1).status_code == 409
+    db.expire_all()
+    assert db.get(DatSan, ds_no_tx.id).trang_thai == TrangThaiDatSan.DA_COC
+
+    # Mục 7: Lý do hủy toàn khoảng trắng -> lưu None thay vì ""
+    assert client.post(f"/api/dat-san/{ds_hold.id}/huy", headers=h1, json={"ly_do_huy": "   "}).status_code == 200
+    db.expire_all()
+    assert db.get(DatSan, ds_hold.id).ly_do_huy is None

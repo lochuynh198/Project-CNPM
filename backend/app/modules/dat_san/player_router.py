@@ -1,5 +1,5 @@
 """Controller cho lịch sử đặt sân (UC-09) và hủy đặt sân phía Người chơi (UC-10)."""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -15,6 +15,7 @@ from app.modules.tai_khoan.models import NguoiDung, VaiTro
 router = APIRouter(prefix="/api/dat-san")
 
 nguoi_choi_only = require_roles(VaiTro.NGUOI_CHOI)
+MAX_INT64 = 9_223_372_036_854_775_807
 
 
 def get_service(db: Session = Depends(get_db)) -> DatSanPlayerService:
@@ -24,7 +25,7 @@ def get_service(db: Session = Depends(get_db)) -> DatSanPlayerService:
 @router.get("/cua-toi", response_model=LichSuDatSanListResponse, tags=["UC-09"])
 def danh_sach_dat_san_cua_toi(
     trang_thai: TrangThaiDatSan | None = Query(default=None),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=20, ge=1, le=50),
     user: NguoiDung = Depends(nguoi_choi_only),
     service: DatSanPlayerService = Depends(get_service),
@@ -40,7 +41,7 @@ def danh_sach_dat_san_cua_toi(
     tags=["UC-09"],
 )
 def chi_tiet_dat_san_cua_toi(
-    id_dat_san: int,
+    id_dat_san: int = Path(..., ge=1, le=MAX_INT64),
     user: NguoiDung = Depends(nguoi_choi_only),
     service: DatSanPlayerService = Depends(get_service),
 ):
@@ -53,7 +54,7 @@ def chi_tiet_dat_san_cua_toi(
     tags=["UC-10"],
 )
 def huy_dat_san_nguoi_choi(
-    id_dat_san: int,
+    id_dat_san: int = Path(..., ge=1, le=MAX_INT64),
     data: HuyDatSanPlayerRequest | None = None,
     user: NguoiDung = Depends(nguoi_choi_only),
     service: DatSanPlayerService = Depends(get_service),

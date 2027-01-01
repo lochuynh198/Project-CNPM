@@ -24,6 +24,9 @@ export const TIME_OPTIONS = Array.from({ length: 35 }, (_, i) => {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${minutes % 60 ? '30' : '00'}`;
 });
 
+/** Thời gian Quản trị viên duyệt hồ sơ, nhóm chốt ngày 24/12/2026. */
+export const REVIEW_DAYS = 2;
+
 export const MAX_UPLOAD_MB = 10;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png'];
 export const LICENSE_TYPES = [...PHOTO_TYPES, 'application/pdf'];

@@ -3,14 +3,13 @@ from sqlalchemy import desc, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.domain_enums import (
-    LoaiGiaoDich, LyDoUyTin, TrangThaiDatSan, TrangThaiGiaoDich,
+    LoaiGiaoDich, TrangThaiDatSan, TrangThaiGiaoDich,
 )
 from app.modules.co_so.models import CoSoSan, SanCon
 from app.modules.dat_san.models import DatSan, GiaoDich, HoanTien, KhungGioDat
 from app.modules.keo.models import Keo, ThanhVienKeo
 from app.modules.tai_khoan.models import NguoiDung
 from app.modules.thong_bao.models import ThongBao
-from app.modules.uy_tin.models import LichSuUyTin
 
 
 class DatSanPlayerRepository:
@@ -42,12 +41,33 @@ class DatSanPlayerRepository:
     def tim_theo_id(self, id_dat_san: int) -> DatSan | None:
         return self.db.get(DatSan, id_dat_san)
 
+    def tim_keo_theo_dat_san_de_cap_nhat(self, id_dat_san: int) -> Keo | None:
+        """Khóa Keo trước DatSan để thống nhất thứ tự khóa với xac_nhan_tiep_tuc, tránh deadlock."""
+        stmt = (
+            select(Keo)
+            .where(Keo.id_dat_san == id_dat_san)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self.db.scalar(stmt)
+
     def tim_theo_id_de_cap_nhat(self, id_dat_san: int) -> DatSan | None:
-        stmt = select(DatSan).where(DatSan.id == id_dat_san).with_for_update()
+        stmt = (
+            select(DatSan)
+            .where(DatSan.id == id_dat_san)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return self.db.scalar(stmt)
 
     def tim_nguoi_dung_de_cap_nhat(self, user_id: int) -> NguoiDung | None:
-        stmt = select(NguoiDung).where(NguoiDung.id == user_id).with_for_update()
+        """Khóa dòng NguoiDung và nạp lại điểm uy tín mới nhất từ DB (populate_existing=True)."""
+        stmt = (
+            select(NguoiDung)
+            .where(NguoiDung.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return self.db.scalar(stmt)
 
     def lay_thong_tin_san_map(self, san_con_ids: list[int]) -> dict[int, tuple[SanCon, CoSoSan]]:
@@ -112,28 +132,12 @@ class DatSanPlayerRepository:
             is not None
         )
 
-    def da_tru_uy_tin_huy_don(self, id_nguoi_dung: int, id_dat_san: int) -> bool:
-        return (
-            self.db.scalar(
-                select(LichSuUyTin.id).where(
-                    LichSuUyTin.id_nguoi_dung == id_nguoi_dung,
-                    LichSuUyTin.ly_do == LyDoUyTin.HUY_SAT_GIO,
-                    LichSuUyTin.id_dat_san == id_dat_san,
-                )
-            )
-            is not None
-        )
-
     def lay_thanh_vien_keo(self, id_keo: int) -> list[ThanhVienKeo]:
         return list(self.db.scalars(select(ThanhVienKeo).where(ThanhVienKeo.id_keo == id_keo)))
 
     def them_hoan_tien(self, ht: HoanTien) -> HoanTien:
         self.db.add(ht)
         return ht
-
-    def them_lich_su_uy_tin(self, record: LichSuUyTin) -> LichSuUyTin:
-        self.db.add(record)
-        return record
 
     def them_thong_bao(self, tb: ThongBao) -> None:
         self.db.add(tb)

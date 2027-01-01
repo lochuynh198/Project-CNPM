@@ -1,14 +1,12 @@
 """Nghiệp vụ lịch sử đặt sân (UC-09) và hủy đặt sân phía Người chơi (UC-10)."""
-from datetime import timedelta
-
 from sqlalchemy.orm import Session
 
 from app.core import security
 from app.core.deps import ensure_owner
 from app.core.domain_enums import (
     KenhHoanTien, LoaiDoiTuongThongBao, LoaiThongBao, LyDoHoanTien, LyDoUyTin,
-    TacNhanHuyDatSan, TacNhanHuyKeo, TrangThaiDatSan, TrangThaiHoanTien,
-    TrangThaiKeo, TrangThaiThanhVienKeo,
+    PhuongThucThanhToan, TacNhanHuyDatSan, TacNhanHuyKeo, TrangThaiDatSan,
+    TrangThaiHoanTien, TrangThaiKeo, TrangThaiThanhVienKeo,
 )
 from app.core.errors import AppError
 from app.modules.co_so.models import CoSoSan, SanCon
@@ -20,18 +18,17 @@ from app.modules.dat_san.player_schemas import (
     LichSuDatSanItem, LichSuDatSanListResponse,
 )
 from app.modules.keo.models import Keo
-from app.modules.tai_khoan.models import NguoiDung, TrangThaiTaiKhoan
+from app.modules.tai_khoan.models import NguoiDung
 from app.modules.thong_bao.models import ThongBao
-from app.modules.uy_tin.models import LichSuUyTin
-
-MOC_HOAN_COC_GIO = 8
-PHAT_HUY_SAT_GIO = -5
+from app.modules.uy_tin import rules as uy_tin_rules
+from app.modules.uy_tin.service import UyTinService
 
 
 class DatSanPlayerService:
     def __init__(self, db: Session):
         self.db = db
         self.repo = DatSanPlayerRepository(db)
+        self.uy_tin_service = UyTinService(db)
 
     def _build_item(
         self,
@@ -111,13 +108,23 @@ class DatSanPlayerService:
             ],
         )
 
-    # UC-10: Hủy đặt sân phía Người chơi (quy tắc mốc 8 giờ)
-    def huy_dat_san(
+    def huy_don_trong_transaction(
         self,
         user: NguoiDung,
         id_dat_san: int,
-        data: HuyDatSanPlayerRequest | None = None,
+        *,
+        ly_do_huy: str | None = None,
+        keo_da_khoa: Keo | None = None,
     ) -> HuyDatSanPlayerResponse:
+        """Hàm dùng chung cho UC-10 (hủy đơn) và UC-12 8a (chủ kèo hủy kèo) — không tự commit.
+
+        Thứ tự khóa thống nhất: Keo -> DatSan -> NguoiDung để tránh deadlock với xac_nhan_tiep_tuc.
+        """
+        keo = (
+            keo_da_khoa
+            if keo_da_khoa is not None
+            else self.repo.tim_keo_theo_dat_san_de_cap_nhat(id_dat_san)
+        )
         ds = self.repo.tim_theo_id_de_cap_nhat(id_dat_san)
         if ds is None:
             raise AppError(404, "KHONG_TIM_THAY_DAT_SAN", "Không tìm thấy đơn đặt sân.")
@@ -141,7 +148,19 @@ class DatSanPlayerService:
             )
 
         trang_thai_cu = ds.trang_thai
-        ly_do = data.ly_do_huy.strip() if (data and data.ly_do_huy) else None
+        ly_do = (ly_do_huy.strip() or None) if ly_do_huy else None
+        truoc_8_gio = not uy_tin_rules.la_rut_sat_gio(ds.bat_dau, now)
+
+        # Kiểm tra giao dịch cọc trước khi đổi trạng thái đơn (tránh hủy đơn khi thiếu giao dịch cọc)
+        gd_coc = None
+        if trang_thai_cu == TrangThaiDatSan.DA_COC and truoc_8_gio:
+            gd_coc = self.repo.lay_giao_dich_coc_thanh_cong(ds.id)
+            if gd_coc is None:
+                raise AppError(
+                    409,
+                    "THIEU_GIAO_DICH_COC",
+                    "Không tìm thấy giao dịch cọc hợp lệ của đơn đặt sân để tạo lệnh hoàn tiền.",
+                )
 
         ds.trang_thai = TrangThaiDatSan.DA_HUY
         ds.huy_boi = TacNhanHuyDatSan.NGUOI_CHOI
@@ -150,7 +169,6 @@ class DatSanPlayerService:
         self.repo.giai_phong_khung_gio(ds.id)
 
         # Nếu đơn có kèo ghép đang mở -> hủy đồng bộ kèo và báo các thành viên
-        keo = self.repo.lay_keo_map([ds.id]).get(ds.id)
         if keo is not None and keo.trang_thai in (
             TrangThaiKeo.DANG_TUYEN,
             TrangThaiKeo.DA_DU_NGUOI,
@@ -181,41 +199,31 @@ class DatSanPlayerService:
         locked_user = self.repo.tim_nguoi_dung_de_cap_nhat(user.id) or user
 
         if trang_thai_cu == TrangThaiDatSan.DA_COC:
-            truoc_8_gio = (ds.bat_dau - now) >= timedelta(hours=MOC_HOAN_COC_GIO)
             if truoc_8_gio:
                 duoc_hoan_coc = True
-                gd_coc = self.repo.lay_giao_dich_coc_thanh_cong(ds.id)
-                if gd_coc is not None and not self.repo.da_co_hoan_tien_giao_dich(gd_coc.id):
-                    so_tien_hoan = gd_coc.so_tien
+                so_tien_hoan = gd_coc.so_tien
+                if not self.repo.da_co_hoan_tien_giao_dich(gd_coc.id):
+                    kenh_hoan = (
+                        KenhHoanTien.CHUYEN_KHOAN_THU_CONG
+                        if gd_coc.phuong_thuc == PhuongThucThanhToan.TIEN_MAT_TAI_QUAY
+                        else KenhHoanTien.VNPAY
+                    )
                     self.repo.them_hoan_tien(
                         HoanTien(
                             id_giao_dich=gd_coc.id,
                             so_tien=gd_coc.so_tien,
                             ly_do=LyDoHoanTien.HUY_HOP_LE,
-                            kenh=KenhHoanTien.VNPAY,
+                            kenh=kenh_hoan,
                             trang_thai=TrangThaiHoanTien.CHO_HOAN_TIEN,
                         )
                     )
-                else:
-                    so_tien_hoan = ds.tien_coc
             else:
-                # Hủy dưới mốc 8 giờ: mất cọc + trừ 5 điểm uy tín
-                if not self.repo.da_tru_uy_tin_huy_don(locked_user.id, ds.id):
-                    diem_moi = max(0, min(100, locked_user.diem_uy_tin + PHAT_HUY_SAT_GIO))
-                    locked_user.diem_uy_tin = diem_moi
-                    if diem_moi <= 0:
-                        locked_user.trang_thai = TrangThaiTaiKhoan.KHOA_VINH_VIEN
-                        locked_user.khoa_den = None
-                    self.repo.them_lich_su_uy_tin(
-                        LichSuUyTin(
-                            id_nguoi_dung=locked_user.id,
-                            thay_doi=PHAT_HUY_SAT_GIO,
-                            diem_sau=diem_moi,
-                            ly_do=LyDoUyTin.HUY_SAT_GIO,
-                            id_dat_san=ds.id,
-                        )
-                    )
-                    bi_tru_uy_tin = True
+                # Hủy dưới mốc 8 giờ: mất cọc + trừ 5 điểm uy tín qua UyTinService
+                delta = uy_tin_rules.DELTA_MAC_DINH[LyDoUyTin.HUY_SAT_GIO]
+                record = self.uy_tin_service.ap_dung_bien_dong(
+                    locked_user, LyDoUyTin.HUY_SAT_GIO, delta, id_dat_san=ds.id
+                )
+                bi_tru_uy_tin = record is not None
 
         if trang_thai_cu == TrangThaiDatSan.CHO_THANH_TOAN_COC:
             msg = "Đã hủy đơn giữ chỗ thành công."
@@ -234,7 +242,6 @@ class DatSanPlayerService:
                 noi_dung=msg,
             )
         )
-        self.db.commit()
         return HuyDatSanPlayerResponse(
             message=msg,
             trang_thai=ds.trang_thai,
@@ -243,3 +250,16 @@ class DatSanPlayerService:
             bi_tru_diem_uy_tin=bi_tru_uy_tin,
             diem_uy_tin_moi=locked_user.diem_uy_tin,
         )
+
+    # UC-10: Hủy đặt sân phía Người chơi (quy tắc mốc 8 giờ)
+    def huy_dat_san(
+        self,
+        user: NguoiDung,
+        id_dat_san: int,
+        data: HuyDatSanPlayerRequest | None = None,
+    ) -> HuyDatSanPlayerResponse:
+        res = self.huy_don_trong_transaction(
+            user, id_dat_san, ly_do_huy=data.ly_do_huy if data else None
+        )
+        self.db.commit()
+        return res

@@ -1,9 +1,10 @@
 """Tầng truy cập dữ liệu cho kèo ghép trận (UC-12, UC-13, UC-14)."""
 from datetime import date, time
 
-from sqlalchemy import cast, desc, func, select, Date, Time
+from sqlalchemy import Date, Time, cast, desc, func, select
 from sqlalchemy.orm import Session
 
+from app.core import security
 from app.core.domain_enums import TrangThaiKeo, TrangThaiThanhVienKeo
 from app.modules.co_so.models import CoSoSan, SanCon
 from app.modules.dat_san.models import DatSan
@@ -36,16 +37,20 @@ class KeoRepository:
         )
         if trang_thai is not None:
             stmt = stmt.where(Keo.trang_thai == trang_thai)
+            if trang_thai == TrangThaiKeo.DANG_TUYEN:
+                stmt = stmt.where(DatSan.bat_dau > security.now_utc())
         if ma_trinh_do is not None:
             stmt = stmt.where(Keo.ma_trinh_do == ma_trinh_do)
         if quan_huyen:
             stmt = stmt.where(CoSoSan.quan_huyen == quan_huyen.strip())
+        bat_dau_vn = func.timezone("Asia/Ho_Chi_Minh", DatSan.bat_dau)
+        ket_thuc_vn = func.timezone("Asia/Ho_Chi_Minh", DatSan.ket_thuc)
         if ngay is not None:
-            stmt = stmt.where(cast(DatSan.bat_dau, Date) == ngay)
+            stmt = stmt.where(cast(bat_dau_vn, Date) == ngay)
         if gio_tu is not None:
-            stmt = stmt.where(cast(DatSan.bat_dau, Time) >= gio_tu)
+            stmt = stmt.where(cast(bat_dau_vn, Time) >= gio_tu)
         if gio_den is not None:
-            stmt = stmt.where(cast(DatSan.ket_thuc, Time) <= gio_den)
+            stmt = stmt.where(cast(ket_thuc_vn, Time) <= gio_den)
         if chi_phi_toi_da is not None:
             stmt = stmt.where(
                 Keo.chi_phi_du_kien.is_not(None),

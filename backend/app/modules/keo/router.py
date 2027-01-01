@@ -1,7 +1,7 @@
 """Controller cho sàn ghép kèo (UC-12, UC-13, UC-14)."""
 from datetime import date, time
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -17,6 +17,8 @@ from app.modules.tai_khoan.models import NguoiDung, VaiTro
 router = APIRouter(prefix="/api/keo")
 
 nguoi_choi_only = require_roles(VaiTro.NGUOI_CHOI)
+MAX_INT32 = 2_147_483_647
+MAX_INT64 = 9_223_372_036_854_775_807
 
 
 def get_service(db: Session = Depends(get_db)) -> KeoService:
@@ -31,7 +33,7 @@ def danh_sach_keo(
     ngay: date | None = Query(default=None),
     gio_tu: time | None = Query(default=None),
     gio_den: time | None = Query(default=None),
-    chi_phi_toi_da: int | None = Query(default=None, ge=0),
+    chi_phi_toi_da: int | None = Query(default=None, ge=0, le=MAX_INT32),
     service: KeoService = Depends(get_service),
 ):
     return service.danh_sach_keo(
@@ -55,7 +57,10 @@ def danh_sach_keo_cua_toi(
 
 
 @router.get("/{id_keo}", response_model=KeoChiTietResponse, tags=["UC-12", "UC-13"])
-def chi_tiet_keo(id_keo: int, service: KeoService = Depends(get_service)):
+def chi_tiet_keo(
+    id_keo: int = Path(..., ge=1, le=MAX_INT64),
+    service: KeoService = Depends(get_service),
+):
     return service.chi_tiet_keo(id_keo)
 
 
@@ -70,7 +75,7 @@ def tao_keo(
 
 @router.post("/{id_keo}/huy", response_model=KeoChiTietResponse, tags=["UC-12"])
 def huy_keo(
-    id_keo: int,
+    id_keo: int = Path(..., ge=1, le=MAX_INT64),
     data: HuyKeoRequest | None = None,
     user: NguoiDung = Depends(nguoi_choi_only),
     service: KeoService = Depends(get_service),
@@ -80,7 +85,7 @@ def huy_keo(
 
 @router.post("/{id_keo}/tham-gia", response_model=KeoChiTietResponse, tags=["UC-13"])
 def tham_gia_keo(
-    id_keo: int,
+    id_keo: int = Path(..., ge=1, le=MAX_INT64),
     user: NguoiDung = Depends(nguoi_choi_only),
     service: KeoService = Depends(get_service),
 ):
@@ -89,7 +94,7 @@ def tham_gia_keo(
 
 @router.post("/{id_keo}/rut", response_model=RutKeoResponse, tags=["UC-14"])
 def rut_keo(
-    id_keo: int,
+    id_keo: int = Path(..., ge=1, le=MAX_INT64),
     user: NguoiDung = Depends(nguoi_choi_only),
     service: KeoService = Depends(get_service),
 ):
@@ -98,8 +103,8 @@ def rut_keo(
 
 @router.post("/{id_keo}/xac-nhan-tiep-tuc", response_model=KeoChiTietResponse, tags=["UC-14"])
 def xac_nhan_tiep_tuc(
-    id_keo: int,
     data: XacNhanTiepTucRequest,
+    id_keo: int = Path(..., ge=1, le=MAX_INT64),
     user: NguoiDung = Depends(nguoi_choi_only),
     service: KeoService = Depends(get_service),
 ):

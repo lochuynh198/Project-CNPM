@@ -204,7 +204,7 @@ class KeoService:
         self.db.refresh(keo)
         return self._to_detail(keo)
 
-    # UC-12 (8a): Chủ kèo hủy bài đăng ghép kèo (đơn đặt sân riêng của chủ kèo vẫn giữ nguyên)
+    # UC-12 (luồng 8a), BR-30, BR-22: Chủ kèo hủy kèo -> hủy đồng bộ đơn đặt sân & xử lý mốc 8 giờ
     def huy_keo(
         self, user: NguoiDung, id_keo: int, data: HuyKeoRequest | None = None
     ) -> KeoChiTietResponse:
@@ -217,19 +217,70 @@ class KeoService:
             raise AppError(400, "KHONG_THE_HUY_KEO", "Không thể hủy kèo ở trạng thái hiện tại.")
 
         now = security.now_utc()
-        dat_san = self.db.get(DatSan, keo.id_dat_san)
+        dat_san = self.db.scalar(
+            select(DatSan).where(DatSan.id == keo.id_dat_san).with_for_update()
+        )
         if dat_san is not None and dat_san.bat_dau <= now:
             raise AppError(
                 400, "TRAN_DA_BAT_DAU", "Không thể hủy kèo sau khi trận đấu đã bắt đầu."
             )
 
+        ly_do = data.ly_do.strip() if (data and data.ly_do) else None
+
         keo.trang_thai = TrangThaiKeo.DA_HUY
         keo.huy_boi = TacNhanHuyKeo.CHU_KEO
         keo.thoi_diem_huy = now
 
-        ly_do = data.ly_do.strip() if (data and data.ly_do) else None
+        if dat_san is not None and dat_san.trang_thai != TrangThaiDatSan.DA_HUY:
+            trang_thai_don_cu = dat_san.trang_thai
+            dat_san.trang_thai = TrangThaiDatSan.DA_HUY
+            dat_san.huy_boi = TacNhanHuyDatSan.NGUOI_CHOI
+            dat_san.ly_do_huy = ly_do
+            dat_san.thoi_diem_huy = now
+            self.db.execute(
+                update(KhungGioDat)
+                .where(KhungGioDat.id_dat_san == dat_san.id, KhungGioDat.dang_giu.is_(True))
+                .values(dang_giu=False)
+            )
+            if trang_thai_don_cu == TrangThaiDatSan.DA_COC:
+                if not uy_tin_rules.la_rut_sat_gio(dat_san.bat_dau, now):
+                    # Còn >= 8 giờ: hoàn 100% cọc, không trừ điểm uy tín
+                    gd_coc = self.db.scalar(
+                        select(GiaoDich).where(
+                            GiaoDich.id_dat_san == dat_san.id,
+                            GiaoDich.loai.in_([LoaiGiaoDich.COC, LoaiGiaoDich.THANH_TOAN_DU]),
+                            GiaoDich.trang_thai == TrangThaiGiaoDich.THANH_CONG,
+                        )
+                    )
+                    if gd_coc is not None:
+                        da_hoan = self.db.scalar(
+                            select(HoanTien.id).where(HoanTien.id_giao_dich == gd_coc.id)
+                        )
+                        if da_hoan is None:
+                            self.db.add(
+                                HoanTien(
+                                    id_giao_dich=gd_coc.id,
+                                    so_tien=gd_coc.so_tien,
+                                    ly_do=LyDoHoanTien.HUY_HOP_LE,
+                                    kenh=KenhHoanTien.VNPAY,
+                                    trang_thai=TrangThaiHoanTien.CHO_HOAN_TIEN,
+                                )
+                            )
+                else:
+                    # Còn < 8 giờ: mất cọc, trừ chủ kèo 5 điểm uy tín
+                    locked_host = (
+                        self.db.scalar(
+                            select(NguoiDung).where(NguoiDung.id == user.id).with_for_update()
+                        )
+                        or user
+                    )
+                    delta = uy_tin_rules.DELTA_MAC_DINH[LyDoUyTin.HUY_SAT_GIO]
+                    self.uy_tin_service.ap_dung_bien_dong(
+                        locked_host, LyDoUyTin.HUY_SAT_GIO, delta, id_dat_san=dat_san.id
+                    )
+
         noi_dung = (
-            f"Chủ kèo {user.ten_hien_thi} đã hủy bài đăng ghép kèo #{keo.id}."
+            f"Chủ kèo {user.ten_hien_thi} đã hủy kèo #{keo.id} và đơn đặt sân liên quan."
             + (f" Lý do: {ly_do}" if ly_do else "")
         )
         for tv in self.repo.danh_sach_thanh_vien(keo.id):
@@ -353,6 +404,19 @@ class KeoService:
                     noi_dung=(
                         f"Người chơi {user.ten_hien_thi} (uy tín {user.diem_uy_tin}) vừa tham gia kèo. "
                         f"Hiện có {so_nguoi_moi}/{keo.tong_so_nguoi} người."
+                    ),
+                )
+            )
+            # UC-13 bước 11: Thông báo xác nhận cho người vừa tham gia kèo
+            self.repo.them_thong_bao(
+                ThongBao(
+                    id_nguoi_nhan=user.id,
+                    loai=LoaiThongBao.KEO,
+                    doi_tuong_loai=LoaiDoiTuongThongBao.KEO,
+                    id_doi_tuong=keo.id,
+                    tieu_de=f"Tham gia kèo #{keo.id} thành công",
+                    noi_dung=(
+                        f"Bạn đã tham gia kèo #{keo.id} ({so_nguoi_moi}/{keo.tong_so_nguoi} người)."
                     ),
                 )
             )

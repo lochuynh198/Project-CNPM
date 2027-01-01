@@ -33,6 +33,17 @@ ALLOWED_CONTENT_TYPES = {
 PRIVATE_UPLOAD_DIR = Path(__file__).resolve().parents[3] / "private" / "khieu-nai"
 
 
+def _detect_image_ext(content: bytes) -> str | None:
+    """Kiểm tra magic bytes thực tế của tệp ảnh thay vì chỉ tin content_type."""
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
 def _sinh_ma_ticket() -> str:
     ngay = security.now_utc().strftime("%Y%m%d")
     hau_to = secrets.token_hex(2).upper()
@@ -83,13 +94,6 @@ class KhieuNaiService:
         return [self._to_response(kn, nguoi_gui=users.get(kn.id_nguoi_gui)) for kn in ds]
 
     def tai_anh_bang_chung(self, file: UploadFile) -> str:
-        ext = ALLOWED_CONTENT_TYPES.get((file.content_type or "").lower())
-        if ext is None:
-            raise AppError(
-                422,
-                "DINH_DANG_KHONG_HOP_LE",
-                "Kích thước tệp vượt quá 5MB hoặc định dạng không hỗ trợ (chỉ PNG, JPG, WebP).",
-            )
         content = file.file.read(MAX_IMAGE_BYTES + 1)
         if not content:
             raise AppError(422, "TEP_RONG", "Tệp ảnh không được để trống.")
@@ -98,6 +102,13 @@ class KhieuNaiService:
                 422,
                 "TEP_QUA_LON",
                 "Kích thước tệp vượt quá 5MB hoặc định dạng không hỗ trợ.",
+            )
+        ext = _detect_image_ext(content)
+        if ext is None or (file.content_type or "").lower() not in ALLOWED_CONTENT_TYPES:
+            raise AppError(
+                422,
+                "DINH_DANG_KHONG_HOP_LE",
+                "Kích thước tệp vượt quá 5MB hoặc định dạng không hỗ trợ (chỉ PNG, JPG, WebP).",
             )
         PRIVATE_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         filename = f"{security.now_utc().strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(6)}{ext}"

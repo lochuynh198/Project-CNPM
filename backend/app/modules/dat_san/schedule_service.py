@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.domain_enums import TrangThaiSanCon
 from app.core.errors import AppError
 from app.modules.co_so.models import BangGia
+from app.modules.dat_san.expiration import giai_phong_giu_cho_het_han
 from app.modules.dat_san.schedule_repository import ScheduleRepository
 from app.modules.dat_san.schedule_schemas import (
     KhungGioLichResponse,
@@ -52,6 +53,7 @@ def _tao_cac_moc_gio(gio_mo: time, gio_dong: time) -> list[time]:
 
 class ScheduleService:
     def __init__(self, db: Session):
+        self.db = db
         self.repo = ScheduleRepository(db)
 
     def lay_lich(self, co_so_id: int, ngay: date) -> LichTrongResponse:
@@ -65,6 +67,7 @@ class ScheduleService:
                 {"ngay": "Ngày xem lịch nằm ngoài phạm vi cho phép."},
             )
 
+        giai_phong_giu_cho_het_han(self.db, now)
         co_so = self.repo.lay_co_so_hoat_dong(co_so_id)
         if co_so is None:
             raise AppError(404, "KHONG_TIM_THAY_CO_SO", "Không tìm thấy cơ sở đang hoạt động.")

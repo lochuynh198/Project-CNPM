@@ -340,3 +340,158 @@ def test_khieu_nai_va_admin_xu_ly(client, db):
     db.expire_all()
     assert db.get(NguoiDung, player.id).trang_thai == TrangThaiTaiKhoan.HOAT_DONG
     assert client.get("/api/uy-tin/cua-toi", headers=hp).json()["diem_uy_tin"] == 5
+
+    # Danh sách Kanban Admin có trả tên người gửi
+    kanban = client.get("/api/admin/khieu-nai", headers=ha).json()
+    assert any(item["id"] == kn_id and item["ten_nguoi_gui"] == "NguoiGui1" for item in kanban)
+
+
+def test_keo_bo_sung_ui_huy_keo_loc_thong_bao(client, db):
+    from app.modules.thong_bao.models import ThongBao
+
+    owner = _make_user(db, name="ChuSan4", email="owner4@gmail.com", phone="0941111111", role=VaiTro.CHU_SAN)
+    p1 = _make_user(db, name="Host4", email="host4@gmail.com", phone="0942222222", role=VaiTro.NGUOI_CHOI, rep=90)
+    p2 = _make_user(db, name="Mem4", email="mem4@gmail.com", phone="0943333333", role=VaiTro.NGUOI_CHOI, rep=85)
+    ds = _make_booking(db, owner, p1, offset_hours=30)
+
+    h1 = _auth(client, p1.email)
+    h2 = _auth(client, p2.email)
+
+    r_create = client.post(
+        "/api/keo",
+        headers=h1,
+        json={"id_dat_san": ds.id, "ma_trinh_do": 8, "tong_so_nguoi": 4, "chi_phi_du_kien": 50000},
+    )
+    assert r_create.status_code == 201
+    keo_data = r_create.json()
+    keo_id = keo_data["id"]
+    # Trả đầy đủ tên sân, địa chỉ, giờ chơi, tên & điểm uy tín người chơi
+    assert keo_data["ten_co_so"] == "San Cau Long Test"
+    assert keo_data["quan_huyen"] == "Quan 10"
+    assert keo_data["ten_nguoi_tao"] == "Host4"
+    assert keo_data["thanh_vien"][0]["ten_hien_thi"] == "Host4"
+
+    # Lọc nâng cao theo quận & chi phí tối đa
+    filtered = client.get("/api/keo", params={"quan_huyen": "Quan 10", "chi_phi_toi_da": 60000}).json()
+    assert any(k["id"] == keo_id for k in filtered)
+    assert client.get("/api/keo", params={"chi_phi_toi_da": 30000}).json() == []
+
+    # Tham gia kèo -> gửi thông báo cho chủ kèo & xác nhận cho người tham gia (UC-13), hiện trong /api/keo/cua-toi
+    assert client.post(f"/api/keo/{keo_id}/tham-gia", headers=h2).status_code == 200
+    my_matches = client.get("/api/keo/cua-toi", headers=h2).json()
+    assert any(k["id"] == keo_id for k in my_matches)
+    tb_host = db.scalars(select(ThongBao).where(ThongBao.id_nguoi_nhan == p1.id)).all()
+    assert len(tb_host) >= 1
+    tb_mem_join = db.scalars(select(ThongBao).where(ThongBao.id_nguoi_nhan == p2.id)).all()
+    assert len(tb_mem_join) >= 1
+
+    # Mục 6: Số quá lớn trả 422 thay vì 503
+    assert client.get("/api/keo", params={"chi_phi_toi_da": 1000000000000}).status_code == 422
+    assert client.get("/api/keo/999999999999999999999999").status_code == 422
+
+    # Gắn slot + giao dịch cọc cho ds để test hủy kèo >= 8h hoàn cọc và hủy đơn
+    db.add(KhungGioDat(id_dat_san=ds.id, id_san_con=ds.id_san_con, ngay=date.today(), gio_bat_dau=time(18, 0), don_gia=100000, dang_giu=True))
+    gd = GiaoDich(
+        id_dat_san=ds.id,
+        loai=LoaiGiaoDich.COC,
+        phuong_thuc=PhuongThucThanhToan.VNPAY,
+        so_tien=100000,
+        trang_thai=TrangThaiGiaoDich.THANH_CONG,
+        thoi_diem_thanh_toan=now_utc(),
+    )
+    db.add(gd)
+    db.commit()
+
+    # Chủ kèo hủy kèo >= 8h (UC-12, 8a) -> hủy cả đơn, trả slot, tạo HoanTien, không trừ uy tín
+    assert client.post(f"/api/keo/{keo_id}/huy", headers=h2).status_code == 403
+    r_cancel = client.post(f"/api/keo/{keo_id}/huy", headers=h1, json={"ly_do": "Ban dot xuat"})
+    assert r_cancel.status_code == 200
+    assert r_cancel.json()["trang_thai"] == TrangThaiKeo.DA_HUY.value
+    db.expire_all()
+    assert db.get(DatSan, ds.id).trang_thai == TrangThaiDatSan.DA_HUY
+    assert db.scalar(select(KhungGioDat).where(KhungGioDat.id_dat_san == ds.id)).dang_giu is False
+    assert db.scalar(select(HoanTien).where(HoanTien.id_giao_dich == gd.id)) is not None
+    assert db.get(NguoiDung, p1.id).diem_uy_tin == 90
+
+
+def test_huy_keo_duoi_8h_tru_uy_tin_va_loc_mui_gio_vn(client, db):
+    from datetime import datetime, timezone
+
+    owner = _make_user(db, name="ChuSan5", email="owner5@gmail.com", phone="0955111111", role=VaiTro.CHU_SAN)
+    p1 = _make_user(db, name="Host5", email="host5@gmail.com", phone="0955222222", role=VaiTro.NGUOI_CHOI, rep=90)
+    ds = _make_booking(db, owner, p1, offset_hours=30)
+    db.add(KhungGioDat(id_dat_san=ds.id, id_san_con=ds.id_san_con, ngay=date.today(), gio_bat_dau=time(6, 0), don_gia=100000, dang_giu=True))
+    gd = GiaoDich(
+        id_dat_san=ds.id,
+        loai=LoaiGiaoDich.COC,
+        phuong_thuc=PhuongThucThanhToan.VNPAY,
+        so_tien=100000,
+        trang_thai=TrangThaiGiaoDich.THANH_CONG,
+        thoi_diem_thanh_toan=now_utc(),
+    )
+    db.add(gd)
+    db.commit()
+
+    h1 = _auth(client, p1.email)
+    keo_id = client.post(
+        "/api/keo",
+        headers=h1,
+        json={"id_dat_san": ds.id, "ma_trinh_do": 8, "tong_so_nguoi": 4, "chi_phi_du_kien": 50000},
+    ).json()["id"]
+
+    # Mục 2: Kèo 06:00 sáng giờ VN (= 23:00 UTC hôm trước) vẫn lọc đúng theo ngày VN và gio_tu/gio_den
+    ngay_vn = date(2027, 1, 10)
+    db_ds = db.get(DatSan, ds.id)
+    db_ds.bat_dau = datetime(2027, 1, 9, 23, 0, tzinfo=timezone.utc)   # 06:00 10/01 giờ VN
+    db_ds.ket_thuc = datetime(2027, 1, 10, 1, 0, tzinfo=timezone.utc)  # 08:00 10/01 giờ VN
+    db.commit()
+
+    found = client.get(
+        "/api/keo",
+        params={"ngay": ngay_vn.isoformat(), "gio_tu": "05:30:00", "gio_den": "08:30:00"},
+    ).json()
+    assert any(k["id"] == keo_id for k in found)
+
+    # Mục 1: Đưa mốc về còn 3 giờ (< 8h) -> hủy kèo: hủy cả đơn, không hoàn cọc, trừ 5 điểm uy tín
+    db_ds.bat_dau = now_utc() + timedelta(hours=3)
+    db_ds.ket_thuc = db_ds.bat_dau + timedelta(hours=2)
+    db.commit()
+
+    r_cancel = client.post(f"/api/keo/{keo_id}/huy", headers=h1)
+    assert r_cancel.status_code == 200
+    db.expire_all()
+    assert db.get(DatSan, ds.id).trang_thai == TrangThaiDatSan.DA_HUY
+    assert db.scalar(select(KhungGioDat).where(KhungGioDat.id_dat_san == ds.id)).dang_giu is False
+    assert db.scalar(select(HoanTien).where(HoanTien.id_giao_dich == gd.id)) is None
+    assert db.get(NguoiDung, p1.id).diem_uy_tin == 85
+
+
+def test_khieu_nai_upload_anh(client, db):
+    player = _make_user(db, name="UpAnh1", email="up1@gmail.com", phone="0951111111", role=VaiTro.NGUOI_CHOI)
+    db.commit()
+    hp = _auth(client, player.email)
+
+    # Định dạng không hợp lệ -> 422
+    r_bad = client.post(
+        "/api/khieu-nai/upload-anh",
+        headers=hp,
+        files={"file": ("test.txt", b"hello", "text/plain")},
+    )
+    assert r_bad.status_code == 422
+
+    # Mục 4: Giả mạo content_type image/png với nội dung script -> 422
+    r_fake = client.post(
+        "/api/khieu-nai/upload-anh",
+        headers=hp,
+        files={"file": ("evil.png", b"<script>alert(1)</script>", "image/png")},
+    )
+    assert r_fake.status_code == 422
+
+    # PNG hợp lệ -> 201 trả đường dẫn private/khieu-nai/...
+    r_ok = client.post(
+        "/api/khieu-nai/upload-anh",
+        headers=hp,
+        files={"file": ("proof.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+    )
+    assert r_ok.status_code == 201, r_ok.text
+    assert r_ok.json()["duong_dan"].startswith("private/khieu-nai/")

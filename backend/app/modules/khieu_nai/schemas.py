@@ -47,12 +47,19 @@ class XuLyKhieuNaiRequest(BaseModel):
         return cleaned
 
 
+class UploadAnhResponse(BaseModel):
+    duong_dan: str
+
+
 class KhieuNaiResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     ma_ticket: str
     id_nguoi_gui: int
+    ten_nguoi_gui: str | None = None
+    email_nguoi_gui: str | None = None
+    so_dien_thoai_nguoi_gui: str | None = None
     id_dat_san: int | None
     id_admin_xu_ly: int | None
     loai: LoaiKhieuNai

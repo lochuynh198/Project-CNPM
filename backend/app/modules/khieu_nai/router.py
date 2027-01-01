@@ -1,12 +1,12 @@
 """Controller cho khiếu nại người chơi (UC-16) và xử lý khiếu nại Admin (UC-28)."""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import require_roles
 from app.core.domain_enums import TrangThaiKhieuNai
 from app.modules.khieu_nai.schemas import (
-    KhieuNaiResponse, TaoKhieuNaiRequest, XuLyKhieuNaiRequest,
+    KhieuNaiResponse, TaoKhieuNaiRequest, UploadAnhResponse, XuLyKhieuNaiRequest,
 )
 from app.modules.khieu_nai.service import KhieuNaiService
 from app.modules.tai_khoan.models import NguoiDung, VaiTro
@@ -19,6 +19,20 @@ admin_only = require_roles(VaiTro.ADMIN)
 
 def get_service(db: Session = Depends(get_db)) -> KhieuNaiService:
     return KhieuNaiService(db)
+
+
+@router.post(
+    "/khieu-nai/upload-anh",
+    status_code=201,
+    response_model=UploadAnhResponse,
+    tags=["UC-16"],
+)
+def tai_anh_bang_chung(
+    file: UploadFile = File(...),
+    _: NguoiDung = Depends(nguoi_choi_only),
+    service: KhieuNaiService = Depends(get_service),
+):
+    return UploadAnhResponse(duong_dan=service.tai_anh_bang_chung(file))
 
 
 @router.post("/khieu-nai", status_code=201, response_model=KhieuNaiResponse, tags=["UC-16"])

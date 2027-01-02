@@ -43,10 +43,17 @@ class KhieuNai(Base):
 
 class AnhKhieuNai(Base):
     __tablename__ = "anh_khieu_nai"
+    __table_args__ = (
+        CheckConstraint(
+            "duong_dan IS NOT NULL OR id_tep_tin IS NOT NULL",
+            name="ck_anh_khieu_nai_co_tep",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     id_khieu_nai: Mapped[int] = mapped_column(ForeignKey("khieu_nai.id"), nullable=False)
-    duong_dan: Mapped[str] = mapped_column(String(300), nullable=False)
+    id_tep_tin: Mapped[int | None] = mapped_column(ForeignKey("tep_tin.id"))
+    duong_dan: Mapped[str | None] = mapped_column(String(300))
     ngay_tao: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

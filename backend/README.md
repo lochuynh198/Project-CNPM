@@ -5,11 +5,14 @@
 - Mỗi module một thư mục trong `app/modules/`, gồm `router` (Controller) → `service` → `repository`.
   Thêm `models`, `schemas`; gắn router trong `app/main.py`.
 - Dùng chung trong `app/core/`: cấu hình, CSDL, lỗi, JWT, phân quyền.
-- Schema PostgreSQL gồm **21 bảng**; ORM models nằm theo module trong `app/modules/`.
+- Schema PostgreSQL gồm **22 bảng**; ORM models nằm theo module trong `app/modules/`.
 - Đã có API module `tai_khoan` (UC-01, UC-02, UC-03).
 
 ## Schema & migration
 Migration được quản lý bằng Alembic. Tạo database `badminton` và `badminton_test` trong PostgreSQL trước khi chạy.
+Tệp tải lên được lưu trong `tep_tin.du_lieu` (`BYTEA`) và liên kết từ ảnh cơ sở,
+giấy phép kinh doanh hoặc ảnh khiếu nại; các cột đường dẫn hiện có được giữ lại
+để tương thích dữ liệu cũ.
 
 Với database mới:
 ```powershell

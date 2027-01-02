@@ -26,6 +26,10 @@ class CoSoSan(Base):
     __table_args__ = (
         CheckConstraint("gio_mo < gio_dong", name="ck_co_so_gio_mo_dong"),
         CheckConstraint(
+            "duong_dan_gpkd IS NOT NULL OR id_tep_tin_gpkd IS NOT NULL",
+            name="ck_co_so_gpkd_co_tep",
+        ),
+        CheckConstraint(
             "trang_thai NOT IN ('TU_CHOI', 'BI_DINH_CHI') OR ly_do_tu_choi IS NOT NULL",
             name="ck_co_so_ly_do_tu_choi",
         ),
@@ -36,6 +40,7 @@ class CoSoSan(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     id_chu_san: Mapped[int] = mapped_column(ForeignKey("nguoi_dung.id"), nullable=False)
     id_nguoi_duyet: Mapped[int | None] = mapped_column(ForeignKey("nguoi_dung.id"))
+    id_tep_tin_gpkd: Mapped[int | None] = mapped_column(ForeignKey("tep_tin.id"))
     ten: Mapped[str] = mapped_column(String(150), nullable=False)
     dia_chi: Mapped[str] = mapped_column(String(300), nullable=False)
     quan_huyen: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -45,7 +50,7 @@ class CoSoSan(Base):
     mo_ta: Mapped[str | None] = mapped_column(Text)
     gio_mo: Mapped[time] = mapped_column(Time, nullable=False, server_default=text("'05:00:00'"))
     gio_dong: Mapped[time] = mapped_column(Time, nullable=False, server_default=text("'22:00:00'"))
-    duong_dan_gpkd: Mapped[str] = mapped_column(String(300), nullable=False)
+    duong_dan_gpkd: Mapped[str | None] = mapped_column(String(300))
     trang_thai: Mapped[TrangThaiCoSo] = mapped_column(
         Enum(TrangThaiCoSo, name="trang_thai_co_so_san"),
         nullable=False,
@@ -70,10 +75,17 @@ class TienIch(Base):
 
 class AnhCoSo(Base):
     __tablename__ = "anh_co_so"
+    __table_args__ = (
+        CheckConstraint(
+            "duong_dan IS NOT NULL OR id_tep_tin IS NOT NULL",
+            name="ck_anh_co_so_co_tep",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     id_co_so: Mapped[int] = mapped_column(ForeignKey("co_so_san.id"), nullable=False)
-    duong_dan: Mapped[str] = mapped_column(String(300), nullable=False)
+    id_tep_tin: Mapped[int | None] = mapped_column(ForeignKey("tep_tin.id"))
+    duong_dan: Mapped[str | None] = mapped_column(String(300))
     thu_tu: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"))
     ngay_tao: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
